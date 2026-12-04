@@ -4,6 +4,7 @@ import DecoratorDP.BasicDonationOperation;
 import DecoratorDP.DonationOperation;
 import DecoratorDP.ReceiptDecorator;
 import DecoratorDP.TaxDocumentDecorator;
+import StateDP.DonationLifecycle;
 import MVC.database.DonationTypeRepository;
 import MVC.donation.Donation;
 import MVC.donation.DonationModel;
@@ -94,6 +95,7 @@ public class DonationController {
     }
 
     public List<Donation> getAvailableDonations() {
+        expireOverdueDonations();
         return model.findAll().stream()
                 .filter(d -> d.getSt() == Donation.Status.AVAILABLE)
                 .toList();
@@ -113,19 +115,58 @@ public class DonationController {
             }
             donation.setQuantity(quantity);
         }
-        if (status != null) {
-            donation.setSt(status);
+        Donation saved = model.updateDonation(donation);
+
+        if (status != null && status != saved.getSt()) {
+            DonationLifecycle lc = new DonationLifecycle(saved, model);
+            if (status == Donation.Status.CLAIMED)        lc.claim();
+            else if (status == Donation.Status.PICKED_UP) lc.pickUp();
+            else if (status == Donation.Status.DELIVERED) lc.deliver();
+            else if (status == Donation.Status.EXPIRED)   lc.expire();
+            else throw new IllegalStateException("Cannot move a donation back to " + status);
         }
-        return model.updateDonation(donation);
+        return saved;
     }
 
     public Donation claimDonation(int donationId) {
-        Donation donation = requireDonation(donationId);
-        if (donation.getSt() != Donation.Status.AVAILABLE) {
-            throw new IllegalArgumentException("Donation #" + donationId + " is not available (it is "
-                    + donation.getSt() + ")");
+        DonationLifecycle lifecycle = lifecycleFor(donationId);
+        lifecycle.claim();
+        return lifecycle.getDonation();
+    }
+
+    public Donation pickUpDonation(int donationId) {
+        DonationLifecycle lifecycle = lifecycleFor(donationId);
+        lifecycle.pickUp();
+        return lifecycle.getDonation();
+    }
+
+    public Donation deliverDonation(int donationId) {
+        DonationLifecycle lifecycle = lifecycleFor(donationId);
+        lifecycle.deliver();
+        return lifecycle.getDonation();
+    }
+
+    public Donation expireDonation(int donationId) {
+        DonationLifecycle lifecycle = lifecycleFor(donationId);
+        lifecycle.expire();
+        return lifecycle.getDonation();
+    }
+
+    public int expireOverdueDonations() {
+        int count = 0;
+        for (Donation d : model.findAll()) {
+            boolean open = d.getSt() == Donation.Status.AVAILABLE
+                    || d.getSt() == Donation.Status.CLAIMED;
+            if (open && d.getExpiryDate().isBefore(LocalDate.now())) {
+                expireDonation(d.getDonationID());
+                count++;
+            }
         }
-        return updateDonation(donationId, null, null, Donation.Status.CLAIMED);
+        return count;
+    }
+
+    private DonationLifecycle lifecycleFor(int donationId) {
+        return new DonationLifecycle(requireDonation(donationId), model);
     }
 
     public boolean deleteDonation(int donationId) {

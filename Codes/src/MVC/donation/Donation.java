@@ -9,9 +9,10 @@ public class Donation {
         public static final Status AVAILABLE = new Status("AVAILABLE");
         public static final Status CLAIMED   = new Status("CLAIMED");
         public static final Status PICKED_UP = new Status("PICKED_UP");
+        public static final Status DELIVERED = new Status("DELIVERED");
         public static final Status EXPIRED   = new Status("EXPIRED");
 
-        private static final List<Status> ALL = List.of(AVAILABLE, CLAIMED, PICKED_UP, EXPIRED);
+        private static final List<Status> ALL = List.of(AVAILABLE, CLAIMED, PICKED_UP,DELIVERED, EXPIRED);
 
         private final String name;
 

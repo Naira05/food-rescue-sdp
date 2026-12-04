@@ -83,6 +83,8 @@ public class UserControlPanel extends ControlPanel {
             case "3" -> showAssignments(volunteer);
             case "4" -> editProfile();
             case "5" -> io.println(volunteer.viewCertificate());
+            case "6" -> markPickedUp();
+            case "7" -> markDelivered();
             default -> io.println("Unknown option.");
         }
     }
@@ -98,6 +100,19 @@ public class UserControlPanel extends ControlPanel {
         users.assignTask(volunteer, "Pick up donation #" + d.getDonationID()
                 + " (" + d.getDescription() + ") from " + from);
         io.println("You claimed donation #" + d.getDonationID());
+    }
+
+
+    private void markPickedUp() {
+        int id = io.promptInt("Donation id picked up");
+        Donation d = donations.pickUpDonation(id);
+        io.println("Donation #" + d.getDonationID() + " is now " + d.getSt());
+    }
+
+    private void markDelivered() {
+        int id = io.promptInt("Donation id delivered");
+        Donation d = donations.deliverDonation(id);
+        io.println("Donation #" + d.getDonationID() + " is now " + d.getSt());
     }
 
     private void showAssignments(Volunteer volunteer) {

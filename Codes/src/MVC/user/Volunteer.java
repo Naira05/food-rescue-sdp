@@ -26,7 +26,7 @@ public class Volunteer extends User {
     @Override
     public List<String> getMenuOptions() {
         return List.of("Available pickups", "Claim a pickup", "My assignments", "Edit profile",
-                "View certificate");
+                "View certificate", "Mark donation as picked up", "Mark donation as delivered");
     }
 
     // implementation of the class methods
