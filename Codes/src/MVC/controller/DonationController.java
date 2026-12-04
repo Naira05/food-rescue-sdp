@@ -101,31 +101,43 @@ public class DonationController {
                 .toList();
     }
 
+
     public Donation updateDonation(int donationId, String description, Double quantity, Donation.Status status) {
         Donation donation = requireDonation(donationId);
-        if (description != null) {
-            if (description.isBlank()) {
-                throw new IllegalArgumentException("Description cannot be blank");
+
+        if (description != null && description.isBlank()) {
+            throw new IllegalArgumentException("Description cannot be blank");
+        }
+
+        if (quantity != null && quantity <= 0) {
+            throw new IllegalArgumentException("Quantity must be positive");
+        }
+
+        if (status != null && status != donation.getSt()) {
+            DonationLifecycle lc = new DonationLifecycle(donation, model);
+
+            if (status == Donation.Status.CLAIMED) {
+                lc.claim();
+            } else if (status == Donation.Status.PICKED_UP) {
+                lc.pickUp();
+            } else if (status == Donation.Status.DELIVERED) {
+                lc.deliver();
+            } else if (status == Donation.Status.EXPIRED) {
+                lc.expire();
+            } else {
+                throw new IllegalStateException("Cannot move a donation back to " + status);
             }
+        }
+
+        if (description != null) {
             donation.setDescription(description.trim());
         }
+
         if (quantity != null) {
-            if (quantity <= 0) {
-                throw new IllegalArgumentException("Quantity must be positive");
-            }
             donation.setQuantity(quantity);
         }
-        Donation saved = model.updateDonation(donation);
 
-        if (status != null && status != saved.getSt()) {
-            DonationLifecycle lc = new DonationLifecycle(saved, model);
-            if (status == Donation.Status.CLAIMED)        lc.claim();
-            else if (status == Donation.Status.PICKED_UP) lc.pickUp();
-            else if (status == Donation.Status.DELIVERED) lc.deliver();
-            else if (status == Donation.Status.EXPIRED)   lc.expire();
-            else throw new IllegalStateException("Cannot move a donation back to " + status);
-        }
-        return saved;
+        return model.updateDonation(donation);
     }
 
     public Donation claimDonation(int donationId) {
