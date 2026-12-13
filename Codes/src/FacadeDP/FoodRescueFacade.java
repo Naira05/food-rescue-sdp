@@ -10,6 +10,10 @@ import MVC.user.Donor;
 import MVC.user.User;
 import MVC.user.Volunteer;
 import ObserverDP.DonationEvent;
+import ProxyDP.AdminProtectionProxy;
+import ProxyDP.AdminService;
+import ProxyDP.ImpactReport;
+import ProxyDP.RealAdminService;
 
 import java.time.LocalDate;
 
@@ -131,5 +135,18 @@ public class FoodRescueFacade {
 
     public CommandInvoker getInvoker() {
         return invoker;
+    }
+
+    /**
+     * Generates a system impact report through the Protection Proxy (Admin only)
+     * backed by a Virtual Proxy that lazily computes database aggregations on first read.
+     */
+    public ImpactReport generateImpactReport(User requester) {
+        String who = requester == null ? "anonymous" : requester.getEmail();
+        return invoker.invoke("generateImpactReport by " + who, () -> {
+            AdminService adminProxy = new AdminProtectionProxy(
+                    new RealAdminService(donations, users), requester);
+            return adminProxy.getImpactReport();
+        });
     }
 }

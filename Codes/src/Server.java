@@ -10,6 +10,11 @@ import MVC.view.DonationView;
 import MVC.user.*;
 import ObserverDP.AdminNotification;
 import ObserverDP.DonorNotification;
+import ProxyDP.AccessDeniedException;
+import ProxyDP.AdminProtectionProxy;
+import ProxyDP.AdminService;
+import ProxyDP.ImpactReport;
+import ProxyDP.RealAdminService;
 import StrategyDP.APPStrategy;
 import StrategyDP.EmailStrategy;
 import StrategyDP.CommunicationManager;
@@ -71,6 +76,8 @@ public class Server {
             else staticFile(ex, path);
         } catch (HttpError e) {
             send(ex, e.code, "{\"error\":" + q(e.getMessage()) + "}");
+        } catch (AccessDeniedException e) {
+            send(ex, 403, "{\"error\":" + q(e.getMessage()) + "}");
         } catch (IllegalArgumentException | IllegalStateException e) {
             send(ex, 400, "{\"error\":" + q(e.getMessage()) + "}");
         } catch (Exception e) {
@@ -108,7 +115,7 @@ public class Server {
             case "GET notifications" -> send(ex, 200, strList(new NotificationRepository().findByRecipient(me.getEmail())));
             case "GET donations" -> {
                 List<Donation> l = me instanceof Donor ? donations.getDonationsByDonor(me.getUserID())
-                        : me instanceof Admin ? donations.getDonations()
+                        : me instanceof Admin ? adminServiceFor(me).listDonations()
                           : donations.getAvailableDonations();
                 send(ex, 200, donationList(l));
             }
@@ -136,13 +143,14 @@ public class Server {
             case "PUT donation" -> {
                 int id = Integer.parseInt(s[1]);
                 Donation.Status st = Donation.Status.of(str(body(ex), "status"));
-                need(me instanceof Admin || (me instanceof Volunteer && st == Donation.Status.PICKED_UP), "Not allowed");
-                send(ex, 200, donation(donations.updateDonation(id, null, null, st)));
+                if (me instanceof Admin) {
+                    send(ex, 200, donation(adminServiceFor(me).updateDonationStatus(id, st)));
+                } else {
+                    need(me instanceof Volunteer && st == Donation.Status.PICKED_UP, "Not allowed");
+                    send(ex, 200, donation(donations.updateDonation(id, null, null, st)));
+                }
             }
-            case "DELETE donation" -> {
-                need(me instanceof Admin, "Admins only");
-                send(ex, 200, "{\"deleted\":" + donations.deleteDonation(Integer.parseInt(s[1])) + "}");
-            }
+            case "DELETE donation" -> send(ex, 200, "{\"deleted\":" + adminServiceFor(me).deleteDonation(Integer.parseInt(s[1])) + "}");
             case "GET assignments" -> {
                 need(me instanceof Volunteer, "Volunteers only");
                 send(ex, 200, strList(((Volunteer) me).viewAssignment()));
@@ -170,32 +178,28 @@ public class Server {
                 users.requestFood((Beneficiary) me, str(b, "item"), num(b, "quantity"));
                 send(ex, 201, "{\"ok\":true}");
             }
-            // ---- admin
+            // ---- admin (protected by AdminProtectionProxy + VirtualImpactReportProxy)
             case "GET users" -> {
-                need(me instanceof Admin, "Admins only");
                 StringBuilder sb = new StringBuilder("[");
-                for (User u : users.getAllUsers()) { if (sb.length() > 1) sb.append(','); sb.append(user(u)); }
+                for (User u : adminServiceFor(me).listUsers()) { if (sb.length() > 1) sb.append(','); sb.append(user(u)); }
                 send(ex, 200, sb.append(']').toString());
             }
             case "DELETE users" -> {
-                need(me instanceof Admin, "Admins only");
                 int id = Integer.parseInt(s[1]);
-                if (id == me.getUserID()) throw new IllegalArgumentException("You cannot remove your own account");
-                send(ex, 200, "{\"deleted\":" + users.removeUser(id) + "}");
+                send(ex, 200, "{\"deleted\":" + adminServiceFor(me).removeUser(id) + "}");
             }
-            case "POST types" -> {
-                need(me instanceof Admin, "Admins only");
-                send(ex, 200, "{\"added\":" + donations.addDonationType(str(body(ex), "name")) + "}");
-            }
+            case "POST types" -> send(ex, 200, "{\"added\":" + adminServiceFor(me).addDonationType(str(body(ex), "name")) + "}");
             case "PUT types" -> {
-                need(me instanceof Admin, "Admins only");
                 String name = java.net.URLDecoder.decode(s[1], StandardCharsets.UTF_8);
-                send(ex, 200, "{\"renamed\":" + donations.renameDonationType(name, str(body(ex), "name")) + "}");
+                send(ex, 200, "{\"renamed\":" + adminServiceFor(me).renameDonationType(name, str(body(ex), "name")) + "}");
             }
             case "DELETE types" -> {
-                need(me instanceof Admin, "Admins only");
                 String name = java.net.URLDecoder.decode(s[1], StandardCharsets.UTF_8);
-                send(ex, 200, "{\"removed\":" + donations.removeDonationType(name) + "}");
+                send(ex, 200, "{\"removed\":" + adminServiceFor(me).removeDonationType(name) + "}");
+            }
+            case "GET report" -> {
+                ImpactReport report = adminServiceFor(me).getImpactReport();
+                send(ex, 200, impactReportJson(report));
             }
             default -> throw new HttpError(404, "Unknown endpoint");
         }
@@ -248,6 +252,19 @@ public class Server {
         Integer id = h == null ? null : sessions.get(h.replace("Bearer ", "").trim());
         if (id == null) throw new HttpError(401, "Please log in");
         return users.findById(id).orElseThrow(() -> new HttpError(401, "Account no longer exists"));
+    }
+
+    static AdminService adminServiceFor(User me) {
+        return new AdminProtectionProxy(new RealAdminService(donations, users), me, true);
+    }
+
+    static String impactReportJson(ImpactReport r) {
+        return "{\"title\":" + q(r.getTitle())
+                + ",\"totalDonations\":" + r.getTotalDonations()
+                + ",\"totalUsers\":" + r.getTotalUsers()
+                + ",\"totalFoodRequests\":" + r.getTotalFoodRequests()
+                + ",\"totalVolunteerAssignments\":" + r.getTotalVolunteerAssignments()
+                + ",\"summary\":" + q(r.getSummary()) + "}";
     }
 
     static void need(boolean ok, String msg) { if (!ok) throw new HttpError(403, msg); }

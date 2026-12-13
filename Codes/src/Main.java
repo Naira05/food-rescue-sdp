@@ -1,3 +1,6 @@
+import FacadeDP.CommandInvoker;
+import FacadeDP.FoodRescueFacade;
+import FacadeDP.ModuleManager;
 import FactoryDP.Creator.CashCreator;
 import FactoryDP.Creator.DonationCreation;
 import FactoryDP.Creator.DonationRequest;
@@ -24,6 +27,12 @@ import MVC.view.UserControlPanel;
 import ObserverDP.AdminNotification;
 import ObserverDP.DonationEvent;
 import ObserverDP.DonorNotification;
+import ProxyDP.AccessDeniedException;
+import ProxyDP.AdminProtectionProxy;
+import ProxyDP.AdminService;
+import ProxyDP.ImpactReport;
+import ProxyDP.RealAdminService;
+import ProxyDP.VirtualImpactReportProxy;
 import StrategyDP.APPStrategy;
 import StrategyDP.CommunicationManager;
 import StrategyDP.CommunicationStrategy;
@@ -331,6 +340,68 @@ public class Main {
                 certificate.contains(volunteerAgain.getName()) && certificate.contains("1 assignment"));
         double deduction = donor.calculate_tax_deduction(again.model.findByDonor(donorId));
         check("tax deduction is half of the 250 EGP cash donation", deduction == 125.0);
+
+        // ---- 13. Proxy pattern (Protection Proxy + Virtual Proxy) -------------------------------------------------
+        section("13. Proxy pattern (Protection Proxy + Virtual Proxy)");
+        AdminService realAdmin = new RealAdminService(again.donations, again.users);
+        Donor loggedDonor = (Donor) again.users.login("bistro@example.com", "secret1").orElseThrow();
+        Admin loggedAdmin = (Admin) again.users.login(ADMIN_EMAIL, ADMIN_PASSWORD).orElseThrow();
+
+        AdminProtectionProxy donorAdminProxy = new AdminProtectionProxy(realAdmin, loggedDonor);
+        AdminProtectionProxy volunteerAdminProxy = new AdminProtectionProxy(realAdmin, volunteerAgain);
+        AdminProtectionProxy anonAdminProxy = new AdminProtectionProxy(realAdmin, null);
+        AdminProtectionProxy authorizedProxy = new AdminProtectionProxy(realAdmin, loggedAdmin);
+
+        expectError("Protection Proxy blocks Donor from admin operations",
+                donorAdminProxy::listUsers, "Admin privileges required");
+        expectError("Protection Proxy blocks Volunteer from deleting donations",
+                () -> volunteerAdminProxy.deleteDonation(1), "Admin privileges required");
+        expectError("Protection Proxy blocks anonymous caller",
+                anonAdminProxy::getImpactReport, "not logged in");
+
+        check("Protection Proxy allows logged-in Admin to list users",
+                authorizedProxy.listUsers().size() == 4);
+        expectError("Protection Proxy prevents Admin self-deletion",
+                () -> authorizedProxy.removeUser(loggedAdmin.getUserID()), "cannot remove your own account");
+        check("Protection Proxy records audit logs for allowed and denied calls",
+                donorAdminProxy.getAccessLog().size() == 1
+                        && donorAdminProxy.getAccessLog().get(0).contains("DENIED")
+                        && authorizedProxy.getAccessLog().size() == 2
+                        && authorizedProxy.getAccessLog().get(0).contains("ALLOWED"));
+
+        ImpactReport report = authorizedProxy.getImpactReport();
+        check("getImpactReport returns a VirtualImpactReportProxy",
+                report instanceof VirtualImpactReportProxy);
+        VirtualImpactReportProxy virtualReport = (VirtualImpactReportProxy) report;
+        check("Virtual Proxy defers RealImpactReport creation until needed",
+                !virtualReport.isLoaded() && "Donation & Impact Report".equals(virtualReport.getTitle())
+                        && !virtualReport.isLoaded());
+
+        String summary = virtualReport.getSummary();
+        check("Virtual Proxy loads RealImpactReport on first data access",
+                virtualReport.isLoaded() && summary.contains("Total donations: 4")
+                        && virtualReport.getTotalFoodRequests() == 1
+                        && virtualReport.getTotalVolunteerAssignments() == 1);
+
+        var firstTimestamp = virtualReport.getGeneratedAt();
+        check("Virtual Proxy caches RealImpactReport across subsequent calls",
+                virtualReport.getGeneratedAt().equals(firstTimestamp)
+                        && virtualReport.getSummary().equals(summary));
+
+        virtualReport.invalidate();
+        check("Virtual Proxy invalidate clears cached report for fresh reload",
+                !virtualReport.isLoaded());
+        check("Virtual Proxy reloads cleanly after invalidate",
+                virtualReport.getTotalUsers() == 4 && virtualReport.isLoaded());
+
+        FoodRescueFacade facade = new FoodRescueFacade(again.donations, again.users,
+                new CommandInvoker(), new ModuleManager(again.model));
+        expectError("Facade generateImpactReport enforces Protection Proxy for non-admin",
+                () -> facade.generateImpactReport(loggedDonor), "Admin privileges required");
+        ImpactReport facadeReport = facade.generateImpactReport(loggedAdmin);
+        check("Facade generateImpactReport returns lazy Virtual Proxy for Admin",
+                facadeReport instanceof VirtualImpactReportProxy && !((VirtualImpactReportProxy) facadeReport).isLoaded()
+                        && facadeReport.getTotalDonations() == 4);
 
         Database.close();
 
