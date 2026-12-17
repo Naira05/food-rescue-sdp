@@ -1,5 +1,6 @@
 package AdapterDP;
 
+import CoreModule.CoreModule;
 import MVC.donation.Donation;
 
 import java.time.LocalDateTime;
@@ -8,16 +9,43 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-// Adapter pattern: Client
-public class PaymentService {
+// Adapter pattern: Client. Also a CoreModule, so the ModuleManager can turn payments on and off.
+public class PaymentService implements CoreModule {
 
     private PaymentGateway gateway;
     private final List<Payment> payments = new ArrayList<>();
     private final Map<Integer, PaymentGateway> paidThrough = new HashMap<>();
     private int nextPaymentId = 1;
+    private boolean enabled = true;
 
     public PaymentService(PaymentGateway gateway) {
         setGateway(gateway);
+    }
+
+    @Override
+    public String getName() {
+        return "Payments";
+    }
+
+    @Override
+    public void start() {
+        enabled = true;
+    }
+
+    @Override
+    public void stop() {
+        enabled = false;
+    }
+
+    @Override
+    public boolean isEnabled() {
+        return enabled;
+    }
+
+    private void requireEnabled() {
+        if (!enabled) {
+            throw new IllegalStateException("Payments module is disabled");
+        }
     }
 
     public void setGateway(PaymentGateway gateway) {
@@ -32,6 +60,7 @@ public class PaymentService {
     }
 
     public Payment pay(Donation donation, double amount, String account) {
+        requireEnabled();
         if (donation == null) {
             throw new IllegalArgumentException("Donation is required");
         }
@@ -47,6 +76,7 @@ public class PaymentService {
     }
 
     public boolean refund(int paymentId) {
+        requireEnabled();
         Payment payment = findPayment(paymentId);
         if (payment == null || !Payment.PAID.equals(payment.getStatus())) {
             return false;

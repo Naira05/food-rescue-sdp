@@ -69,6 +69,49 @@ public final class Database {
                             message    TEXT NOT NULL,
                             created_at TEXT NOT NULL
                         )""");
+                // core modules: events, volunteer tasks and distributions
+                st.execute("""
+                        CREATE TABLE IF NOT EXISTS events (
+                            id       INTEGER PRIMARY KEY AUTOINCREMENT,
+                            title    TEXT NOT NULL,
+                            date     TEXT NOT NULL,
+                            location TEXT,
+                            capacity INTEGER NOT NULL CHECK (capacity > 0)
+                        )""");
+                st.execute("""
+                        CREATE TABLE IF NOT EXISTS event_attendees (
+                            event_id INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+                            user_id  INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                            PRIMARY KEY (event_id, user_id)
+                        )""");
+                st.execute("""
+                        CREATE TABLE IF NOT EXISTS volunteer_tasks (
+                            id              INTEGER PRIMARY KEY AUTOINCREMENT,
+                            description     TEXT NOT NULL,
+                            required_skills TEXT,
+                            hours           REAL NOT NULL CHECK (hours > 0)
+                        )""");
+                st.execute("""
+                        CREATE TABLE IF NOT EXISTS task_assignments (
+                            task_id      INTEGER NOT NULL REFERENCES volunteer_tasks(id) ON DELETE CASCADE,
+                            volunteer_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                            PRIMARY KEY (task_id, volunteer_id)
+                        )""");
+                st.execute("""
+                        CREATE TABLE IF NOT EXISTS volunteer_hours (
+                            id           INTEGER PRIMARY KEY AUTOINCREMENT,
+                            volunteer_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                            hours        REAL NOT NULL CHECK (hours > 0),
+                            logged_on    TEXT NOT NULL
+                        )""");
+                st.execute("""
+                        CREATE TABLE IF NOT EXISTS distributions (
+                            id             INTEGER PRIMARY KEY AUTOINCREMENT,
+                            beneficiary_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                            donation_id    INTEGER NOT NULL REFERENCES donations(id) ON DELETE CASCADE,
+                            quantity       REAL NOT NULL CHECK (quantity > 0),
+                            date           TEXT NOT NULL
+                        )""");
                 // first run only: give the admin a few types to start with
                 try (ResultSet rs = st.executeQuery("SELECT COUNT(*) FROM donation_types")) {
                     if (rs.next() && rs.getInt(1) == 0) {
@@ -88,6 +131,17 @@ public final class Database {
             throw new IllegalStateException("Call Database.open(...) before using the database");
         }
         return connection;
+    }
+
+    /** The id SQLite gave to the last row inserted on this connection. */
+    public static synchronized int lastInsertId() throws SQLException {
+        try (Statement st = get().createStatement();
+             ResultSet rs = st.executeQuery("SELECT last_insert_rowid()")) {
+            if (rs.next()) {
+                return rs.getInt(1);
+            }
+            throw new SQLException("No generated ID returned");
+        }
     }
 
     public static synchronized void close() {
