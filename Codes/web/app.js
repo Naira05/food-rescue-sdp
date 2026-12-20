@@ -109,7 +109,7 @@ function authModal(mode = 'login', role = 'DONOR') {
       <div class="field"><label>E-mail</label><input name="email" type="email" required autofocus></div>
       <div class="field"><label>Password</label><input name="password" type="password" required></div>
       <button class="btn btn-primary">Log in</button>
-      <p class="hint">Demo admin: admin@foodrescue.org / admin123</p>` : `
+      <p class="hint">Demo admin: sdpproject41@gmail.com / admin123</p>` : `
       <div class="role-pick">${['DONOR', 'VOLUNTEER', 'BENEFICIARY'].map(r => `<label><input type="radio" name="role" value="${r}" ${r === role ? 'checked' : ''}><span><em>${ICON[r]}</em>${LABEL[r]}</span></label>`).join('')}</div>
       <div class="field"><label>Name</label><input name="name" required></div>
       <div class="row"><div class="field"><label>E-mail</label><input name="email" type="email" required></div>
@@ -147,10 +147,14 @@ async function logout(silent) {
 
 /* ---------------------------------------------------------------- dashboard */
 const MENUS = {
-  DONOR: [['mine', '📦', 'My donations'], ['notes', '🔔', 'Notifications']],
-  VOLUNTEER: [['pickups', '🧺', 'Available pickups'], ['tasks', '🚲', 'My assignments']],
-  BENEFICIARY: [['browse', '🥗', 'Available food'], ['requests', '📝', 'My requests']],
-  ADMIN: [['overview', '📊', 'Overview'], ['donations', '📦', 'Donations'], ['users', '👥', 'Users'], ['allrequests', '📝', 'Food requests'], ['types', '🏷️', 'Donation types']]
+  DONOR: [['mine', '📦', 'My donations'], ['payments', '💳', 'Payments'], ['docs', '🧾', 'Receipts & tax'], ['events', '📅', 'Events'], ['notes', '🔔', 'Notifications']],
+  VOLUNTEER: [['pickups', '🧺', 'Available pickups'], ['tasks', '🚲', 'My assignments'], ['hours', '⏱️', 'Hours & certificate'], ['events', '📅', 'Events'], ['notes', '🔔', 'Notifications']],
+  BENEFICIARY: [['browse', '🥗', 'Available food'], ['requests', '📝', 'My requests'], ['impact', '📈', 'My impact'], ['events', '📅', 'Events'], ['notes', '🔔', 'Notifications']],
+  ADMIN: [['overview', '📊', 'Overview'], ['donations', '📦', 'Donations'], ['users', '👥', 'Users'], ['allrequests', '📝', 'Food requests'], ['types', '🏷️', 'Donation types'], ['notes', '🔔', 'Notifications'],
+    ['-', 'Manage'],
+    ['factory', '➕', 'Add donation'], ['state', '🚦', 'Donation progress'], ['adapter', '💳', 'Payments'], ['decorator', '🧾', 'Documents'], ['template', '📑', 'Reports'],
+    ['events', '📅', 'Events'], ['facade', '⚡', 'Quick actions'], ['observer', '📡', 'Activity'], ['command', '↩️', 'Edit history'],
+    ['proxy', '🛡️', 'Access & impact report'], ['strategy', '🔔', 'Notification settings'], ['modules', '🧱', 'Features']]
 };
 
 function dashboard() {
@@ -162,7 +166,7 @@ function dashboard() {
   <div class="app">
     <aside class="side">
       <div class="me"><div class="avatar">${esc(u.name[0].toUpperCase())}</div><div><b>${esc(u.name)}</b><small>${ICON[u.role]} ${LABEL[u.role]}</small></div></div>
-      <div class="menu">${menu.map(([k, i, l]) => `<button data-t="${k}" class="${k === S.tab ? 'on' : ''}"><span>${i}</span>${l}</button>`).join('')}
+      <div class="menu">${menu.map(([k, i, l]) => k === '-' ? `<div class="sp"></div><div class="mh">${i}</div>` : `<button data-t="${k}" class="${k === S.tab ? 'on' : ''}"><span>${i}</span>${l}</button>`).join('')}
         <div class="sp"></div><button data-t="profile" class="${S.tab === 'profile' ? 'on' : ''}"><span>⚙️</span>Profile</button></div>
     </aside>
     <main id="main"></main>
@@ -178,7 +182,7 @@ function dashboard() {
 const head = (t, p, action = '') => `<div class="head"><div><h1>${t}</h1><p>${p}</p></div>${action}</div>`;
 const empty = (icon, msg) => `<div class="empty"><div class="big">${icon}</div>${msg}</div>`;
 const tag = s => `<span class="tag t-${s}">${s.replace('_', ' ').toLowerCase()}</span>`;
-const days = d => { const n = Math.ceil((new Date(d) - new Date().setHours(0, 0, 0, 0)) / 864e5); return n < 0 ? 'expired' : n === 0 ? 'expires today' : `${n} day${n > 1 ? 's' : ''} left`; };
+const days = d => { if (d >= '9999') return 'no expiry'; const n = Math.ceil((new Date(d) - new Date().setHours(0, 0, 0, 0)) / 864e5); return n < 0 ? 'expired' : n === 0 ? 'expires today' : `${n} day${n > 1 ? 's' : ''} left`; };
 
 function donationCard(d, actions = '', i = 0) {
   return `<article class="card" style="animation-delay:${i * 50}ms">
@@ -216,16 +220,17 @@ const VIEWS = {
        <div class="stat"><div class="n">${l.filter(d => d.status === 'AVAILABLE').length}</div><div class="l">Waiting for pickup</div></div>
        <div class="stat"><div class="n">${l.filter(d => d.status === 'PICKED_UP').length}</div><div class="l">Delivered</div></div>
        <div class="stat"><div class="n">${Math.round(total)}</div><div class="l">Total units shared</div></div></div>` +
-      (l.length ? `<div class="cards">${l.slice().reverse().map((d, i) => donationCard(d, `<button class="btn btn-ghost btn-sm" data-receipt="${d.id}">🧾 Receipt</button>`, i)).join('')}</div>` : empty('🍲', 'No donations yet. Your first one takes under a minute.'));
+      (l.length ? `<div class="cards">${l.slice().reverse().map((d, i) => donationCard(d, `<button class="btn btn-ghost btn-sm" data-receipt="${d.id}">🧾 Receipt</button>${d.type === 'CASH' ? `<button class="btn btn-accent btn-sm" data-pay="${d.id}">💳 Pay</button>` : ''}`, i)).join('')}</div>` : empty('🍲', 'No donations yet. Your first one takes under a minute.'));
     $('#new').onclick = donationModal;
     main.querySelectorAll('[data-receipt]').forEach(b => b.onclick = guard(() => receiptModal(b.dataset.receipt)));
+    main.querySelectorAll('[data-pay]').forEach(b => b.onclick = () => payModal(+b.dataset.pay));
   },
 
   /* ---- volunteer */
   async pickups(main) {
     const l = await api('donations');
     main.innerHTML = head('Available pickups', 'Claim one and it becomes your assignment.') +
-      (l.length ? `<div class="cards">${l.map((d, i) => donationCard(d, `<span></span><button class="btn btn-primary btn-sm" data-claim="${d.id}">Claim pickup</button>`, i)).join('')}</div>` : empty('🧺', 'No pickups right now. Check back soon.'));
+      (l.length ? `<div class="cards">${l.map((d, i) => donationCard(d, `<button class="btn btn-ghost btn-sm" data-follow="${d.id}" title="Get reminders about this donation">🔔 Follow</button><button class="btn btn-primary btn-sm" data-claim="${d.id}">Claim pickup</button>`, i)).join('')}</div>` : empty('🧺', 'No pickups right now. Check back soon.'));
     bindClaim(main);
   },
   async tasks(main) {
@@ -239,7 +244,7 @@ const VIEWS = {
   async browse(main) {
     const l = await api('donations');
     main.innerHTML = head('Available food', 'Claim what your community needs.') +
-      (l.length ? `<div class="cards">${l.map((d, i) => donationCard(d, `<span></span><button class="btn btn-primary btn-sm" data-claim="${d.id}">Claim</button>`, i)).join('')}</div>` : empty('🥗', 'Nothing available at the moment.'));
+      (l.length ? `<div class="cards">${l.map((d, i) => donationCard(d, `<button class="btn btn-ghost btn-sm" data-follow="${d.id}" title="Get reminders about this donation">🔔 Follow</button><button class="btn btn-primary btn-sm" data-claim="${d.id}">Claim</button>`, i)).join('')}</div>` : empty('🥗', 'Nothing available at the moment.'));
     bindClaim(main);
   },
   async requests(main) {
@@ -254,7 +259,7 @@ const VIEWS = {
   async overview(main) {
     const [d, u, st] = await Promise.all([api('donations'), api('users'), api('stats')]);
     const by = {}; d.forEach(x => by[x.status] = (by[x.status] || 0) + 1);
-    const statuses = ['AVAILABLE', 'CLAIMED', 'PICKED_UP', 'EXPIRED'], max = Math.max(1, ...Object.values(by));
+    const statuses = ['AVAILABLE', 'CLAIMED', 'PICKED_UP', 'DELIVERED', 'EXPIRED'], max = Math.max(1, ...Object.values(by));
     const roles = {}; u.forEach(x => roles[x.role] = (roles[x.role] || 0) + 1);
     const qty = {}; d.forEach(x => qty[x.type + ' (' + x.unit + ')'] = (qty[x.type + ' (' + x.unit + ')'] || 0) + x.quantity);
     main.innerHTML = head('Overview', 'A live look at the whole platform.') +
@@ -270,7 +275,7 @@ const VIEWS = {
     main.innerHTML = head('All donations', 'Change a status or remove a record.') +
       (l.length ? `<div class="panel tw"><table><tr><th>#</th><th>Item</th><th>Qty</th><th>Expires</th><th>Status</th><th></th></tr>${l.slice().reverse().map(d => `<tr>
         <td>${d.id}</td><td><b>${esc(d.description)}</b><br><small style="color:var(--muted)">${esc(d.type)} · donor ${d.donorId}</small></td><td>${d.quantity} ${esc(d.unit)}</td><td>${d.expiryDate}</td>
-        <td><select data-st="${d.id}" class="inline" style="padding:8px 12px;border-radius:12px;border:1.5px solid var(--line);background:var(--cream)">${['AVAILABLE', 'CLAIMED', 'PICKED_UP', 'EXPIRED'].map(s => `<option ${s === d.status ? 'selected' : ''}>${s}</option>`).join('')}</select></td>
+        <td><select data-st="${d.id}" class="inline" style="padding:8px 12px;border-radius:12px;border:1.5px solid var(--line);background:var(--cream)">${['AVAILABLE', 'CLAIMED', 'PICKED_UP', 'DELIVERED', 'EXPIRED'].map(s => `<option ${s === d.status ? 'selected' : ''}>${s}</option>`).join('')}</select></td>
         <td><button class="btn btn-danger btn-sm" data-del="${d.id}">Delete</button></td></tr>`).join('')}</table></div>` : empty('📦', 'No donations yet.'));
     main.querySelectorAll('[data-st]').forEach(s => s.onchange = guard(async () => { await api('donations/' + s.dataset.st, 'PUT', { status: s.value }); toast('Status updated'); }));
     main.querySelectorAll('[data-del]').forEach(b => b.onclick = guard(async () => { if (!confirm('Delete donation #' + b.dataset.del + '?')) return; await api('donations/' + b.dataset.del, 'DELETE'); toast('Deleted'); dashboard(); }));
@@ -299,54 +304,16 @@ const VIEWS = {
 };
 
 function bindClaim(main) {
+  main.querySelectorAll('[data-follow]').forEach(b => b.onclick = guard(async () => { await api(`donations/${b.dataset.follow}/follow`, 'POST'); toast('You will get reminders about #' + b.dataset.follow + ' 🔔'); }));
   main.querySelectorAll('[data-claim]').forEach(b => b.onclick = guard(async () => {
     await api(`donations/${b.dataset.claim}/claim`, 'POST'); toast('Claimed — thank you! 💚'); dashboard();
   }));
 }
 
-async function donationModal() {
-  const types = await api('types');
-  const tomorrow = new Date(Date.now() + 864e5).toISOString().slice(0, 10);
-  const o = document.createElement('div');
-  o.className = 'overlay';
-  o.onclick = e => { if (e.target === o) o.remove(); };
-  o.innerHTML = `<div class="modal"><h2>New donation</h2><p class="sub">Tell us what you’d like to share.</p>
-    <form id="df"><div class="field"><label>Type</label><select name="type">${types.map(t => `<option>${esc(t)}</option>`).join('')}</select></div>
-    <div class="field"><label>Description</label><input name="description" placeholder="e.g. Grilled chicken with rice" required></div>
-    <div class="row"><div class="field"><label>Quantity</label><input name="quantity" type="number" min="0.1" step="any" required></div>
-    <div class="field"><label>Unit</label><input name="unit" placeholder="kg / meals / boxes" required></div></div>
-    <div class="field"><label>Expiry date</label><input name="expiryDate" type="date" min="${new Date().toISOString().slice(0, 10)}" value="${tomorrow}" required></div>
-    <button class="btn btn-accent">Share this donation</button></form><div class="err" id="de"></div></div>`;
-  document.body.append(o);
-  $('#df', o).onsubmit = async e => {
-    e.preventDefault();
-    try { const d = await api('donations', 'POST', Object.fromEntries(new FormData(e.target))); o.remove(); toast('Donation shared. Thank you! 💚'); dashboard(); receiptModal(d.id).catch(er => toast(er.message, true)); }
-    catch (er) { $('#de', o).textContent = er.message; }
-  };
-}
-async function receiptModal(id) {
-  const r = await api(`donations/${id}/receipt`);
-  const d = r.donation;
-  const row = (k, v) => `<div class="rc-row"><span>${k}</span><b>${esc(v)}</b></div>`;
-  const o = document.createElement('div');
-  o.className = 'overlay';
-  o.onclick = e => { if (e.target === o) o.remove(); };
-  o.innerHTML = `<div class="modal receipt">
-    <div class="rc-head"><div class="rc-icon">🧾</div><h2>Donation receipt</h2><p class="sub">${esc(r.organization)}</p></div>
-    <div class="rc-no">${esc(r.receiptNo)}</div>
-    <div class="rc-block">${row('Date', d.donationDate)}${row('Donor', r.donorName)}${row('E-mail', r.donorEmail)}${r.donorAddress ? row('Address', r.donorAddress) : ''}</div>
-    <div class="rc-block">${row('Type', d.type)}${row('Description', d.description)}${row('Quantity', d.quantity + ' ' + d.unit)}${row('Expires', d.expiryDate)}${row('Status', d.status.replace('_', ' ').toLowerCase())}</div>
-    <p class="rc-thanks">Thank you for helping us turn surplus into meals. 💚</p>
-    <div class="rc-actions no-print"><button class="btn btn-ghost" data-print>🖨️ Print</button><button class="btn btn-accent" data-close>Close</button></div></div>`;
-  document.body.append(o);
-  $('[data-print]', o).onclick = () => window.print();
-  $('[data-close]', o).onclick = () => o.remove();
-}
-
 /* ---------------------------------------------------------------- boot */
-(async function () {
+async function boot() {
   if (S.token) {
     try { S.user = await api('me'); return dashboard(); } catch { localStorage.removeItem('fr_token'); S.token = null; }
   }
   landing();
-})();
+}

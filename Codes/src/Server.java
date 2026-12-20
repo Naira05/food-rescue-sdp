@@ -41,18 +41,21 @@ public class Server {
 
     static UserController users;
     static DonationController donations;
+    static DonationModel model;
+    static CommunicationManager donorComms, adminComms;   // Strategy pattern (switchable from the admin page)
     static final Map<String, Integer> sessions = new HashMap<>();   // token -> user id
     static final Path WEB = Path.of(System.getProperty("web.dir", "web"));
 
     public static void main(String[] args) throws Exception {
         Database.open(System.getProperty("db.url", "jdbc:sqlite:foodrescue.db"));
-        DonationModel model = new DonationModel(new DonationRepository());
+        model = new DonationModel(new DonationRepository());
         users = new UserController(new UserRepository());
         donations = new DonationController(model, new DonationView());
-        CommunicationManager donorComms = new CommunicationManager(new APPStrategy());
-        CommunicationManager adminComms = new CommunicationManager(new EmailStrategy());
+        donorComms = new CommunicationManager(new APPStrategy());
+        adminComms = new CommunicationManager(new EmailStrategy());
         model.attach(new DonorNotification(donorComms, users::findById));
         model.attach(new AdminNotification(adminComms, ADMIN_EMAIL, users::findById));
+        PatternRoutes.init(model, users, donations, donorComms, adminComms);   // facade, modules, pattern pages
         if (users.findByEmail(ADMIN_EMAIL).isEmpty()) {
             users.createAdmin("System Admin", ADMIN_EMAIL, ADMIN_PASSWORD);
             System.out.println("Admin created: " + ADMIN_EMAIL + " / " + ADMIN_PASSWORD);
@@ -119,13 +122,7 @@ public class Server {
                           : donations.getAvailableDonations();
                 send(ex, 200, donationList(l));
             }
-            case "POST donations" -> {
-                need(me instanceof Donor, "Only donors can create donations");
-                Map<String, Object> b = body(ex);
-                Donation d = donations.createDonation(me.getUserID(), str(b, "type"), str(b, "description"),
-                        num(b, "quantity"), str(b, "unit"), date(str(b, "expiryDate")));
-                send(ex, 201, donation(d));
-            }
+            case "POST donations" -> PatternRoutes.createDonation(ex, me);   // Factory Method through the Facade
             case "GET receipt" -> {
                 int id = Integer.parseInt(s[1]);
                 Donation d = donations.findDonation(id)
@@ -136,8 +133,8 @@ public class Server {
             case "POST claim" -> {
                 need(me instanceof Volunteer || me instanceof Beneficiary, "Only volunteers or beneficiaries can claim");
                 int id = Integer.parseInt(s[1]);
-                Donation d = donations.claimDonation(id);
-                if (me instanceof Volunteer v) users.assignTask(v, "Pick up donation #" + id + " (" + d.getDescription() + ")");
+                Donation d = me instanceof Volunteer v ? PatternRoutes.facade.claimDonation(id, v)   // State + task, via the Facade
+                        : donations.claimDonation(id);
                 send(ex, 200, donation(d));
             }
             case "PUT donation" -> {
@@ -146,7 +143,7 @@ public class Server {
                 if (me instanceof Admin) {
                     send(ex, 200, donation(adminServiceFor(me).updateDonationStatus(id, st)));
                 } else {
-                    need(me instanceof Volunteer && st == Donation.Status.PICKED_UP, "Not allowed");
+                    need(me instanceof Volunteer && (st == Donation.Status.PICKED_UP || st == Donation.Status.DELIVERED), "Not allowed");
                     send(ex, 200, donation(donations.updateDonation(id, null, null, st)));
                 }
             }
@@ -201,7 +198,7 @@ public class Server {
                 ImpactReport report = adminServiceFor(me).getImpactReport();
                 send(ex, 200, impactReportJson(report));
             }
-            default -> throw new HttpError(404, "Unknown endpoint");
+            default -> { if (!PatternRoutes.handle(ex, m, s, me)) throw new HttpError(404, "Unknown endpoint"); }
         }
     }
 
@@ -241,7 +238,7 @@ public class Server {
     static void stats(HttpExchange ex) throws IOException {
         List<Donation> all = donations.getDonations();
         long available = all.stream().filter(d -> d.getSt() == Donation.Status.AVAILABLE).count();
-        long delivered = all.stream().filter(d -> d.getSt() == Donation.Status.PICKED_UP).count();
+        long delivered = all.stream().filter(d -> d.getSt() == Donation.Status.PICKED_UP || d.getSt() == Donation.Status.DELIVERED).count();
         send(ex, 200, "{\"donations\":" + all.size() + ",\"available\":" + available
                 + ",\"delivered\":" + delivered + ",\"members\":" + users.getAllUsers().size() + "}");
     }
@@ -255,7 +252,9 @@ public class Server {
     }
 
     static AdminService adminServiceFor(User me) {
-        return new AdminProtectionProxy(new RealAdminService(donations, users), me, true);
+        AdminProtectionProxy proxy = new AdminProtectionProxy(new RealAdminService(donations, users), me, true);
+        PatternRoutes.audit(proxy);   // keep its access log for the audit page
+        return proxy;
     }
 
     static String impactReportJson(ImpactReport r) {

@@ -16,6 +16,10 @@ public class EmailStrategy implements CommunicationStrategy {
         props.put("mail.smtp.starttls.enable", "true");
         props.put("mail.smtp.host", "smtp.gmail.com");
         props.put("mail.smtp.port", "587");
+        // without these, an offline machine would make every donation action wait for the network
+        props.put("mail.smtp.connectiontimeout", "5000");
+        props.put("mail.smtp.timeout", "5000");
+        props.put("mail.smtp.writetimeout", "5000");
 
         Session session = Session.getInstance(props, new Authenticator() {
             @Override
