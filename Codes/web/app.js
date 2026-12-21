@@ -108,8 +108,7 @@ function authModal(mode = 'login', role = 'DONOR') {
     f.innerHTML = m === 'login' ? `
       <div class="field"><label>E-mail</label><input name="email" type="email" required autofocus></div>
       <div class="field"><label>Password</label><input name="password" type="password" required></div>
-      <button class="btn btn-primary">Log in</button>
-      <p class="hint">Demo admin: sdpproject41@gmail.com / admin123</p>` : `
+      <button class="btn btn-primary">Log in</button>` : `
       <div class="role-pick">${['DONOR', 'VOLUNTEER', 'BENEFICIARY'].map(r => `<label><input type="radio" name="role" value="${r}" ${r === role ? 'checked' : ''}><span><em>${ICON[r]}</em>${LABEL[r]}</span></label>`).join('')}</div>
       <div class="field"><label>Name</label><input name="name" required></div>
       <div class="row"><div class="field"><label>E-mail</label><input name="email" type="email" required></div>
@@ -121,7 +120,7 @@ function authModal(mode = 'login', role = 'DONOR') {
         const r = f.role.value;
         $('#extra', f).innerHTML = r === 'DONOR' ? `<div class="field"><label>Address</label><input name="address" placeholder="12 Nile St, Cairo"></div>`
           : r === 'VOLUNTEER' ? `<div class="row"><div class="field"><label>Skills</label><input name="skills" placeholder="driving, lifting"></div><div class="field"><label>Availability</label><input name="availability" placeholder="Weekends"></div></div>`
-          : `<div class="field"><label>Your needs</label><input name="needs" placeholder="Hot meals for 40 people"></div>`;
+          : `<div class="field"><label>Your needs</label><input name="needs" placeholder="Hot meals for 5 people"></div>`;
       };
       f.querySelectorAll('[name=role]').forEach(r => r.onchange = extra); extra();
     }

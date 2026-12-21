@@ -83,14 +83,13 @@ public class VolunteerManager implements CoreModule {
         requireEnabled();
         List<VolunteerTask> done = tasks.findByVolunteer(v.getUserID());
         StringBuilder sb = new StringBuilder();
-        sb.append("===== VOLUNTEER CERTIFICATE =====\n")
+        sb.append("VOLUNTEER CERTIFICATE\n")
           .append(SystemConfig.getInstance().getOrganizationName()).append(" thanks ").append(v.getName()).append('\n')
           .append("for ").append(tasks.totalHours(v.getUserID())).append(" hour(s) of service")
           .append(" across ").append(done.size()).append(" task(s).\n");
         for (VolunteerTask t : done) {
             sb.append(" - ").append(t.getDescription()).append('\n');
         }
-        sb.append("=================================");
         return sb.toString();
     }
 

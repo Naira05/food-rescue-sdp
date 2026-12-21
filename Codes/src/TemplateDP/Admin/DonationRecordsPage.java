@@ -20,7 +20,7 @@ public class DonationRecordsPage extends AdminPage {
 
     @Override
     protected void renderContent() {
-        System.out.println("=== Donation Records ===");
+        //System.out.println("=== Donation Records ===");
 
         for (Donation donation : donations) {
             System.out.println("ID: " + donation.getDonationID()

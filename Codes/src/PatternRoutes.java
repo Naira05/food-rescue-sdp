@@ -571,7 +571,7 @@ public class PatternRoutes {
             case "donationRecords" -> new DonationRecordsPage(svc);
             case "donationTypes" -> new DonationTypesPage(svc);
             case "payments" -> new PaymentsAdminPage(svc, PatternRoutes::allPayments);
-            case "reports" -> new ReportsAdminPage(svc, generator(Server.str(b, "report")));
+            // case "reports" -> new ReportsAdminPage(svc, generator(Server.str(b, "report")));
             default -> throw new IllegalArgumentException("Unknown page: " + id);
         };
         send(obj("output", capture(page::render)));     // render() = ensureAccess -> loadData -> renderContent

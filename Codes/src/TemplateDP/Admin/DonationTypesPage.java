@@ -19,7 +19,7 @@ public class DonationTypesPage extends AdminPage {
 
     @Override
     protected void renderContent() {
-        System.out.println("=== Donation Types ===");
+        //System.out.println("=== Donation Types ===");
 
         for (String type : types) {
             System.out.println(type);

@@ -14,7 +14,7 @@ public abstract class ReportGenerator {
     public final void generateReport() {
         report.setLength(0);
         fetchData();
-        buildHeader();
+       // buildHeader();
         buildBody();
 
         if (includeCharts()) {
@@ -27,9 +27,9 @@ public abstract class ReportGenerator {
     protected abstract void fetchData();
     protected abstract void buildBody();
 
-    protected void buildHeader() {
-        appendLine("=== " + title + " ===");
-    }
+    // protected void buildHeader() {
+    //     appendLine("=== " + title + " ===");
+    // }
 
     // Hook: subclasses can enable charts.
     protected boolean includeCharts() {

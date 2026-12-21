@@ -20,7 +20,7 @@ public class UsersAdminPage extends AdminPage {
 
     @Override
     protected void renderContent() {
-        System.out.println("=== Users ===");
+        //System.out.println("=== Users ===");
 
         for (User user : users) {
             System.out.println("ID: " + user.getUserID()

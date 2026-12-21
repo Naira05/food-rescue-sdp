@@ -14,15 +14,15 @@ const term = t => `<pre class="term">${esc(t)}</pre>`;
 /* ================================================================ donation form (Factory Method)  */
 const KINDS = {
   STANDARD: { label: 'Standard', icon: '📦', rules: ['Choose one of the donation types', 'Quantity and unit are required', 'Expiry date must be today or later'] },
-  CASH: { label: 'Cash', icon: '💵', rules: ['Amount must be positive', 'Currency is a 3-letter code (EGP, USD…)', 'Cash never expires'] },
+  CASH: { label: 'Cash', icon: '💵', rules: ['Amount must be positive', 'Currency is a 3-letter code (EGP, USD…)'] },
   FOOD: { label: 'Food', icon: '🍲', rules: ['Quantity must be positive', 'Unit is required (kg, meals, boxes…)', 'Expiry date must be today or later'] },
-  GOODS: { label: 'Goods', icon: '🧥', rules: ['Quantity must be a whole number', 'Unit is optional (defaults to “pcs”)', 'Goods never expire'] }
+  GOODS: { label: 'Goods', icon: '🧥', rules: ['Quantity must be a whole number', 'Unit is optional (defaults to “pcs”)'] }
 };
 
 function donationFields(kind, types) {
   const tomorrow = new Date(Date.now() + 864e5).toISOString().slice(0, 10);
   const today = new Date().toISOString().slice(0, 10);
-  const desc = `<div class="field"><label>Description</label><input name="description" placeholder="${kind === 'CASH' ? 'e.g. Monthly support' : kind === 'GOODS' ? 'e.g. Winter blankets' : 'e.g. Grilled chicken with rice'}" required></div>`;
+  const desc = `<div class="field"><label>Description</label><input name="description" placeholder="${kind === 'CASH' ? 'e.g. Monthly support' : kind === 'GOODS' ? 'e.g. Kitchen supplies' : 'e.g. Grilled chicken with rice'}" required></div>`;
   const expiry = `<div class="field"><label>Expiry date</label><input name="expiryDate" type="date" min="${today}" value="${tomorrow}" required></div>`;
   if (kind === 'CASH') return desc + `<div class="row"><div class="field"><label>Amount</label><input name="quantity" type="number" min="1" step="any" required></div>
     <div class="field"><label>Currency</label><input name="unit" value="EGP" maxlength="3" required></div></div>`;
@@ -116,7 +116,7 @@ function payModal(donationId) {
     o.querySelectorAll('.seg [data-v]').forEach(b => b.classList.toggle('on', b.dataset.v === method));
     $('#al', o).textContent = method === 'CARD' ? 'Card number' : 'Wallet phone number';
     $('[name=account]', o).placeholder = method === 'CARD' ? '4111 1111 1111 1111' : '01012345678';
-    $('#ah', o).textContent = method === 'CARD' ? 'Test card: 4111 1111 1111 1111 (any other number is declined).' : 'Test wallet: 01012345678 (starts with 010, 011, 012 or 015).';
+    $('#ah', o).textContent = method === 'CARD' ? '16 Digit Number that passes Luhn validation - real bank card.' : 'Starts with 010, 011, 012 or 015.';
   };
   o.querySelectorAll('.seg [data-v]').forEach(b => b.onclick = () => { method = b.dataset.v; draw(); });
   draw();
@@ -183,7 +183,7 @@ async function hoursView(main) {
   main.innerHTML = head('Hours & certificate', 'Tasks given to you, the hours you logged and your certificate.') +
     `<div class="mini"><div class="stat"><div class="n">${fmt(v.totalHours)}</div><div class="l">Hours logged</div></div><div class="stat"><div class="n">${v.tasks.length}</div><div class="l">Tasks</div></div><div class="stat"><div class="n">${v.skills.length}</div><div class="l">Skills</div></div></div>
     <div class="row"><div class="panel"><h3>Log hours</h3><form class="inline" id="hf"><input name="hours" type="number" min="0.1" step="any" placeholder="Hours, e.g. 2.5" required><button class="btn btn-accent">Log</button></form>
-      <h3 style="margin-top:22px">Your tasks</h3>${v.tasks.length ? `<div class="list">${v.tasks.map(t => `<div class="item"><div><b>${esc(t.description)}</b><small>${t.hours}h${t.requiredSkills ? ' · needs ' + esc(t.requiredSkills) : ''}</small></div></div>`).join('')}</div>` : '<p class="hint" style="text-align:left">No tasks yet. An admin can assign you one that matches your skills.</p>'}</div>
+      <h3 style="margin-top:22px">Your tasks</h3>${v.tasks.length ? `<div class="list">${v.tasks.map(t => `<div class="item"><div><b>${esc(t.description)}</b><small>${t.hours}h${t.requiredSkills ? ' · needs ' + esc(t.requiredSkills) : ''}</small></div></div>`).join('')}</div>` : '<p class="hint" style="text-align:left">No tasks yet. The admin can assign you one that matches your skills.</p>'}</div>
     <div class="panel"><h3>Certificate</h3>${term(v.certificate)}<button class="btn btn-ghost btn-sm" id="pc">🖨️ Print</button></div></div>`;
   $('#hf').onsubmit = guard(async e => { e.preventDefault(); await api('volunteer/hours', 'POST', Object.fromEntries(new FormData(e.target))); toast('Hours saved'); again(); });
   $('#pc').onclick = () => window.print();
@@ -333,7 +333,7 @@ async function proxyView(main) {
   const showReport = (r, fresh) => {
     const rp = r.report;
     $('#vr').innerHTML = `<div class="mini" style="margin-bottom:10px"><div class="stat"><div class="n">${rp.totalDonations}</div><div class="l">Donations</div></div><div class="stat"><div class="n">${rp.totalUsers}</div><div class="l">Users</div></div><div class="stat"><div class="n">${rp.totalFoodRequests}</div><div class="l">Food requests</div></div><div class="stat"><div class="n">${rp.totalVolunteerAssignments}</div><div class="l">Assignments</div></div></div>
-      <p class="muted">${fresh ? 'Calculated just now' : 'Showing the saved copy'} · ${esc(rp.generatedAt.slice(0, 19).replace('T', ' '))} UTC</p>${term(rp.summary)}`;
+      <p class="muted">${fresh ? 'Calculated just now' : 'Showing the saved copy'} · ${esc(rp.generatedAt.slice(0, 19).replace('T', ' '))} UTC</p>${term(rp.summary.replace(/^===.*===\s*/m, ''))}`;
   };
   main.querySelectorAll('[data-vp]').forEach(b => b.onclick = guard(async () => {
     if (b.dataset.vp === 'refresh') await api('proxy/report', 'POST', { action: 'invalidate' });
@@ -349,16 +349,16 @@ async function proxyView(main) {
 /* ================================================================ ADMIN: reports  */
 async function templateView(main) {
   const t = await api('templates');
-  const PAGE = { users: 'Users', donationRecords: 'Donation records', donationTypes: 'Donation types', payments: 'Payments', reports: 'Summary' };
+  const PAGE = { users: 'Users', donationRecords: 'Donation records', donationTypes: 'Donation types'};
   const REP = { donation: 'Donations', payment: 'Payments', volunteerHours: 'Volunteer hours', beneficiaryImpact: 'Beneficiary impact' };
   main.innerHTML = head('Reports', 'Print-ready lists and summaries of the platform.') +
-    `<div class="row"><div class="panel"><h3>Lists</h3><div class="chips">${t.pages.map(p => `<button class="btn btn-ghost btn-sm" data-page="${p.id}">${PAGE[p.id]}</button>`).join('')}</div>
-      <div class="field" style="margin-top:12px"><label>Report included in “Summary”</label><select id="pg-rep">${t.reports.map(r => `<option value="${r.id}">${REP[r.id]}</option>`).join('')}</select></div></div>
-    <div class="panel"><h3>Reports</h3><div class="chips">${t.reports.map(r => `<button class="btn btn-ghost btn-sm" data-rep="${r.id}">${REP[r.id]}${r.hasCharts ? ' 📊' : ''}</button>`).join('')}</div>
-      <p class="hint" style="text-align:left">📊 The donations report also shows a chart by type.</p></div></div>
+    `<div class="row"><div class="panel"><h3>Lists</h3><div class="chips">${t.pages.filter(p => PAGE[p.id]).map(p => `<button class="btn btn-ghost btn-sm" data-page="${p.id}">${PAGE[p.id]}</button>`).join('')}</div>
+    </div>
+    <div class="panel"><h3>Reports</h3><div class="chips">${t.reports.map(r => `<button class="btn btn-ghost btn-sm" data-rep="${r.id}">${REP[r.id]}</button>`).join('')}</div>
+      </div></div>
     <div class="panel"><h3 id="to-title">Result</h3><div id="to">${term('Choose a list or a report above.')}</div></div>`;
   const show = (title, out) => { $('#to-title').textContent = title; $('#to').innerHTML = term(out); $('#to').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); };
-  main.querySelectorAll('[data-page]').forEach(b => b.onclick = guard(async () => { const r = await api('templates/page', 'POST', { id: b.dataset.page, report: $('#pg-rep').value }); show(b.textContent, r.output); }));
+  main.querySelectorAll('[data-page]').forEach(b => b.onclick = guard(async () => { const r = await api('templates/page', 'POST', { id: b.dataset.page }); show(b.textContent, r.output);}));  
   main.querySelectorAll('[data-rep]').forEach(b => b.onclick = guard(async () => { const r = await api('templates/report', 'POST', { id: b.dataset.rep }); show(b.textContent.replace(' 📊', '') + ' report', r.output); }));
 }
 
@@ -373,10 +373,10 @@ async function facadeView(main) {
   const vols = users.filter(u => u.role === 'VOLUNTEER'), bens = users.filter(u => u.role === 'BENEFICIARY');
   main.innerHTML = head('Quick actions', 'Common jobs in one place.') +
     `<div class="row3">
-      <div class="panel"><h3>Give a volunteer a task</h3>${vols.length ? `<form id="f1"><div class="field"><label>Volunteer</label><select name="volunteerId">${opts(vols, userOpt)}</select></div><div class="field"><label>Task</label><input name="task" placeholder="Deliver blankets to the shelter" required></div><button class="btn btn-accent">Give task</button></form>` : '<p class="hint">No volunteers yet.</p>'}</div>
+      <div class="panel"><h3>Give a volunteer a task</h3>${vols.length ? `<form id="f1"><div class="field"><label>Volunteer</label><select name="volunteerId">${opts(vols, userOpt)}</select></div><div class="field"><label>Task</label><input name="task" placeholder="Deliver supplies to the kitchen" required></div><button class="btn btn-accent">Give task</button></form>` : '<p class="hint">No volunteers yet.</p>'}</div>
       <div class="panel"><h3>Hand a donation to a beneficiary</h3>${don.length && bens.length ? `<form id="f2"><div class="field"><label>Donation</label><select name="id">${opts(don, donOpt)}</select></div><div class="field"><label>Beneficiary</label><select name="beneficiaryId">${opts(bens, userOpt)}</select></div><div class="field"><label>Quantity (blank = all)</label><input name="quantity" type="number" min="0.1" step="any"></div><button class="btn btn-accent">Hand out</button></form>` : '<p class="hint">Needs a donation and a beneficiary.</p>'}<div id="r2"></div></div>
       <div class="panel"><h3>Follow a donation</h3>${don.length ? `<form id="f3"><div class="field"><label>Donation</label><select name="id">${opts(don, donOpt)}</select></div><div class="inline"><button class="btn btn-accent" data-a="follow">Follow it</button><button class="btn btn-ghost" data-a="remind">Send reminders</button></div></form><div id="r3"></div>` : '<p class="hint">No donations yet.</p>'}</div></div>
-    <div class="panel"><h3>Recent quick actions and donations made through the app</h3>${f.history.length ? `<div class="list">${f.history.slice().reverse().map(h => `<div class="item"><div>${esc(friendly(h))}</div><span>✓</span></div>`).join('')}</div>` : empty('🏛️', 'Nothing yet.')}</div>`;
+    <div class="panel"><h3>Recent quick actions and donations made through the app</h3>${f.history.length ? `<div class="list">${f.history.slice().reverse().map(h => `<div class="item"><div>${esc(friendly(h))}</div></div>`).join('')}</div>` : empty('🏛️', 'Nothing yet.')}</div>`;
   const f1 = $('#f1'); if (f1) f1.onsubmit = guard(async e => { e.preventDefault(); await api('facade/assign', 'POST', Object.fromEntries(new FormData(e.target))); toast('Task given — the volunteer sees it in My assignments'); again(); });
   const f2 = $('#f2'); if (f2) f2.onsubmit = async e => {
     e.preventDefault(); const b = Object.fromEntries(new FormData(e.target));

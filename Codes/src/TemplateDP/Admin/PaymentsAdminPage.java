@@ -27,7 +27,7 @@ public class PaymentsAdminPage extends AdminPage {
 
     @Override
     protected void renderContent() {
-        System.out.println("=== Payments ===");
+        //System.out.println("=== Payments ===");
 
         for (Payment payment : payments) {
             System.out.println("ID: " + payment.getPaymentId()

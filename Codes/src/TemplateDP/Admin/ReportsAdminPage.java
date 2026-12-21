@@ -23,8 +23,8 @@ public class ReportsAdminPage extends AdminPage {
 
     @Override
     protected void renderContent() {
-        System.out.println("=== Reports ===");
-        System.out.println(impactReport.getSummary());
+        //System.out.println("=== Reports ===");
+        //System.out.println(impactReport.getSummary());
 
         // Use any concrete ReportGenerator supplied by the caller.
         reportGenerator.generateReport();
