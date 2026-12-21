@@ -20,7 +20,6 @@ public class VolunteerTask {
         this.hours = hours;
     }
 
-    /** A new task that is not saved yet (id 0). */
     public VolunteerTask(String description, String requiredSkills, double hours) {
         this(0, description, requiredSkills, hours);
     }

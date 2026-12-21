@@ -35,10 +35,7 @@ public class VolunteerManager implements CoreModule {
         return enabled;
     }
 
-    /**
-     * Gives a task to a volunteer. A new task (id 0) is saved first.
-     * The volunteer must have every skill the task asks for (comma separated, case ignored).
-     */
+
     public void assignToTask(Volunteer v, VolunteerTask task) {
         requireEnabled();
         if (v == null || task == null) {

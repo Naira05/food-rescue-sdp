@@ -7,11 +7,6 @@ import java.time.Instant;
 import java.util.Map;
 import java.util.Objects;
 
-/**
- * Virtual Proxy: acts as a lightweight placeholder for {@link RealImpactReport}.
- * Defers expensive database queries and aggregations until report data is actually
- * requested (lazy initialization), then caches the real report for subsequent calls.
- */
 public class VirtualImpactReportProxy implements ImpactReport {
 
     private final String title;
@@ -24,18 +19,13 @@ public class VirtualImpactReportProxy implements ImpactReport {
         this.donations = Objects.requireNonNull(donations, "donations");
         this.users = Objects.requireNonNull(users, "users");
     }
-
-    /** Returns true once the underlying RealImpactReport has been lazily created and cached. */
     public boolean isLoaded() {
         return realReport != null;
     }
 
-    /** Clears the cached RealImpactReport so the next access loads fresh data. */
     public void invalidate() {
         realReport = null;
     }
-
-    /** Title is available immediately without triggering the expensive database queries. */
     @Override
     public String getTitle() {
         return title;

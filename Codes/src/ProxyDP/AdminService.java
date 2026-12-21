@@ -5,11 +5,6 @@ import MVC.user.User;
 
 import java.util.List;
 
-/**
- * Protection Proxy Subject: defines the administrative operations of the platform.
- * Clients interact with this interface through {@link AdminProtectionProxy}, which
- * enforces authentication and role-based access rights before delegating to {@link RealAdminService}.
- */
 public interface AdminService {
 
     void ensureAccess();

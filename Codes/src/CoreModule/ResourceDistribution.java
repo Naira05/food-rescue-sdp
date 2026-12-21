@@ -22,7 +22,6 @@ public class ResourceDistribution {
         this.date = date == null ? LocalDate.now() : date;
     }
 
-    /** A new distribution that is not saved yet (id 0). */
     public ResourceDistribution(int beneficiaryId, int donationId, double quantity, LocalDate date) {
         this(0, beneficiaryId, donationId, quantity, date);
     }

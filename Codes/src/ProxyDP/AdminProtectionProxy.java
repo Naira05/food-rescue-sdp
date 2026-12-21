@@ -9,10 +9,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
-/**
- * Protection Proxy: controls access to {@link AdminService} based on authentication
- * and role-based access rights ({@link Admin} only), while logging every access attempt.
- */
+
 public class AdminProtectionProxy implements AdminService {
 
     private final AdminService realService;
@@ -20,15 +17,10 @@ public class AdminProtectionProxy implements AdminService {
     private final boolean sessionAuthenticated;
     private final List<String> accessLog = new ArrayList<>();
 
-    /** For console/in-memory sessions where {@code User.login(...)} tracks authentication. */
     public AdminProtectionProxy(AdminService realService, User currentUser) {
         this(realService, currentUser, false);
     }
 
-    /**
-     * For stateless HTTP/session-token requests where the server already verified the session
-     * token before loading the {@link User} from the database.
-     */
     public AdminProtectionProxy(AdminService realService, User currentUser, boolean sessionAuthenticated) {
         this.realService = Objects.requireNonNull(realService, "realService");
         this.currentUser = currentUser;

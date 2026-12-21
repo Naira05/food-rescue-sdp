@@ -8,10 +8,6 @@ import MVC.user.User;
 import java.util.List;
 import java.util.Objects;
 
-/**
- * Protection Proxy RealSubject: performs the actual administrative operations
- * against the controllers and database without mixing in authorization checks.
- */
 public class RealAdminService implements AdminService {
 
     private final DonationController donations;

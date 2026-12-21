@@ -57,7 +57,6 @@ public class BeneficiaryManager implements CoreModule {
         return sb.toString();
     }
 
-    /** How much the beneficiary has received so far. */
     public String evaluateImpact(Beneficiary b) {
         requireEnabled();
         List<ResourceDistribution> received = distributions.findByBeneficiary(b.getUserID());

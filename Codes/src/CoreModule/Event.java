@@ -27,7 +27,6 @@ public class Event {
         this.capacity = capacity;
     }
 
-    /** A new event that is not saved yet (id 0). */
     public Event(String title, LocalDate date, String location, int capacity) {
         this(0, title, date, location, capacity);
     }

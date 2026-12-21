@@ -15,11 +15,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.TreeMap;
-
-/**
- * Virtual Proxy RealSubject: executes the expensive database queries and aggregations
- * needed to build a full system impact report upon instantiation.
- */
 public class RealImpactReport implements ImpactReport {
 
     private final String title;

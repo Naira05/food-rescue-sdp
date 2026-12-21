@@ -65,7 +65,6 @@ public class EventManager implements CoreModule {
         }
     }
 
-    /** Everyone registered for the event. */
     public List<User> trackAttendance(Event e) {
         requireEnabled();
         requireSaved(e);
@@ -76,7 +75,6 @@ public class EventManager implements CoreModule {
         return result;
     }
 
-    /** Sends a reminder to every attendee. Returns how many were sent successfully. */
     public int sendReminders(Event e) {
         requireEnabled();
         String message = "Reminder: '" + e.getTitle() + "' is on " + e.getDate()

@@ -25,10 +25,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/**
- * Holds the extra modules of the system so that the facade has a single place to get them from.
- * Payments, events, volunteers and beneficiaries are CoreModules that can be enabled and disabled.
- */
 public class ModuleManager {
 
     private final PaymentService payments;
@@ -37,7 +33,6 @@ public class ModuleManager {
     private final Map<Integer, DonationEvent> events = new HashMap<>();
     private final Map<String, CoreModule> modules = new LinkedHashMap<>();
 
-    /** Event reminders are saved as in-app notifications. */
     public ModuleManager(DonationModel model) {
         this(model, new CommunicationManager(new APPStrategy()));
     }
@@ -60,7 +55,6 @@ public class ModuleManager {
         register(new BeneficiaryManager(new DistributionRepository()));
     }
 
-    /** Adds a module and starts it. Replaces a module that has the same name. */
     public void register(CoreModule m) {
         if (m == null) {
             throw new IllegalArgumentException("Module is required");
@@ -126,7 +120,6 @@ public class ModuleManager {
         return creators.get(type.trim().toUpperCase());
     }
 
-    /** One event per donation, so everybody who registers for it is reminded together. */
     public DonationEvent eventFor(Donation donation) {
         return events.computeIfAbsent(donation.getDonationID(), id -> DonationEvent.created(donation));
     }
