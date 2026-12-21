@@ -116,7 +116,7 @@ function payModal(donationId) {
     o.querySelectorAll('.seg [data-v]').forEach(b => b.classList.toggle('on', b.dataset.v === method));
     $('#al', o).textContent = method === 'CARD' ? 'Card number' : 'Wallet phone number';
     $('[name=account]', o).placeholder = method === 'CARD' ? '4111 1111 1111 1111' : '01012345678';
-    $('#ah', o).textContent = method === 'CARD' ? '16 Digit Number that passes Luhn validation - real bank card.' : 'Starts with 010, 011, 012 or 015.';
+    $('#ah', o).textContent = method === 'CARD' ? '16 digits.' : 'Starts with 010, 011, 012 or 015.';
   };
   o.querySelectorAll('.seg [data-v]').forEach(b => b.onclick = () => { method = b.dataset.v; draw(); });
   draw();
