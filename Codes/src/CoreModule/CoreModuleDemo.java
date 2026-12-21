@@ -1,6 +1,5 @@
 package CoreModule;
 
-import FacadeDP.ModuleManager;
 import MVC.database.Database;
 import MVC.database.DonationRepository;
 import MVC.database.UserRepository;

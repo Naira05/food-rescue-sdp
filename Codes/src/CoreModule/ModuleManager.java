@@ -1,4 +1,4 @@
-package FacadeDP;
+package CoreModule;
 
 import AdapterDP.BankCardAPI;
 import AdapterDP.CardPaymentAdapter;
@@ -6,10 +6,6 @@ import AdapterDP.EWalletAPI;
 import AdapterDP.EWalletPaymentAdapter;
 import AdapterDP.PaymentGateway;
 import AdapterDP.PaymentService;
-import CoreModule.BeneficiaryManager;
-import CoreModule.CoreModule;
-import CoreModule.EventManager;
-import CoreModule.VolunteerManager;
 import FactoryDP.Creator.CashCreator;
 import FactoryDP.Creator.DonationCreation;
 import FactoryDP.Creator.FoodCreator;

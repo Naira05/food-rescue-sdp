@@ -1,6 +1,6 @@
 import CommandDP.CommandInvoker;
 import FacadeDP.FoodRescueFacade;
-import FacadeDP.ModuleManager;
+import CoreModule.ModuleManager;
 import FactoryDP.Creator.CashCreator;
 import FactoryDP.Creator.DonationCreation;
 import FactoryDP.Creator.DonationRequest;
@@ -27,7 +27,6 @@ import MVC.view.UserControlPanel;
 import ObserverDP.AdminNotification;
 import ObserverDP.DonationEvent;
 import ObserverDP.DonorNotification;
-import ProxyDP.AccessDeniedException;
 import ProxyDP.AdminProtectionProxy;
 import ProxyDP.AdminService;
 import ProxyDP.ImpactReport;

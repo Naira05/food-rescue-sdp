@@ -2,6 +2,7 @@ package FacadeDP;
 
 import AdapterDP.Payment;
 import CommandDP.CommandInvoker;
+import CoreModule.ModuleManager;
 import FactoryDP.Creator.DonationRequest;
 import MVC.controller.DonationController;
 import MVC.controller.UserController;
