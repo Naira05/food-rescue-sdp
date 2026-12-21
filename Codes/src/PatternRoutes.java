@@ -62,7 +62,7 @@ public class PatternRoutes {
                      CommunicationManager donorC, CommunicationManager adminC) {
         model = m; users = u; donations = d; donorComms = donorC; adminComms = adminC;
         modules = new ModuleManager(model);
-        facade = new FoodRescueFacade(donations, users, new FacadeDP.CommandInvoker(), modules);
+        facade = new FoodRescueFacade(donations, users, commands, modules);
         model.attach(activityFeed);               // Observer pattern: one more observer for the web
     }
 
@@ -185,7 +185,7 @@ public class PatternRoutes {
             case "POST templates/report" -> templateReport(me, Server.body(ex));
 
             // ---- Facade
-            case "GET facade" -> { admin(me); send(obj("history", facade.getInvoker().getHistory())); }
+            case "GET facade" -> { admin(me); send(obj("history", facade.getHistory())); }
             case "POST facade/assign" -> facadeAssign(me, Server.body(ex));
 
             // ---- Core modules

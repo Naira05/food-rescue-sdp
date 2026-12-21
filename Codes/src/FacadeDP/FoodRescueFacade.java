@@ -1,6 +1,7 @@
 package FacadeDP;
 
 import AdapterDP.Payment;
+import CommandDP.CommandInvoker;
 import FactoryDP.Creator.DonationRequest;
 import MVC.controller.DonationController;
 import MVC.controller.UserController;
@@ -15,7 +16,8 @@ import ProxyDP.AdminService;
 import ProxyDP.ImpactReport;
 import ProxyDP.RealAdminService;
 
-import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Facade pattern: one simple entry point to the whole system. The client calls these six
@@ -28,6 +30,7 @@ public class FoodRescueFacade {
     private final UserController users;
     private final CommandInvoker invoker;
     private final ModuleManager modules;
+    private final List<String> history = new ArrayList<>(); // facade actions that succeeded
 
     public FoodRescueFacade(DonationController donations, UserController users,
                             CommandInvoker invoker, ModuleManager modules) {
@@ -51,15 +54,17 @@ public class FoodRescueFacade {
         if (details == null) {
             throw new IllegalArgumentException("Donation details are required");
         }
-        return invoker.invoke("makeDonation by donor " + donor.getUserID(), () -> {
-            if (modules.hasCreator(type)) {
-                DonationRequest own = new DonationRequest(donor.getUserID(), details.getQuantity(),
-                        details.getUnit(), details.getDescription(), details.getExpiryDate());
-                return modules.creator(type).donate(own);
-            }
-            return donations.createDonation(donor, type, details.getDescription(),
+        Donation donation;
+        if (modules.hasCreator(type)) {
+            DonationRequest own = new DonationRequest(donor.getUserID(), details.getQuantity(),
+                    details.getUnit(), details.getDescription(), details.getExpiryDate());
+            donation = modules.creator(type).donate(own);
+        } else {
+            donation = donations.createDonation(donor, type, details.getDescription(),
                     details.getQuantity(), details.getUnit(), details.getExpiryDate());
-        });
+        }
+        record("makeDonation by donor " + donor.getUserID());
+        return donation;
     }
 
     /**
@@ -67,15 +72,15 @@ public class FoodRescueFacade {
      * number or the wallet phone number, which the chosen provider needs to charge.
      */
     public Payment payForDonation(int donationId, String method, String account) {
-        return invoker.invoke("payForDonation #" + donationId, () -> {
-            Donation donation = donations.findDonation(donationId)
-                    .orElseThrow(() -> new IllegalArgumentException("No donation with id " + donationId));
-            if (!"CASH".equalsIgnoreCase(donation.getType())) {
-                throw new IllegalStateException("Only CASH donations can be paid for");
-            }
-            modules.payments().setGateway(modules.gateway(method));
-            return modules.payments().pay(donation, donation.getQuantity(), account);
-        });
+        Donation donation = donations.findDonation(donationId)
+                .orElseThrow(() -> new IllegalArgumentException("No donation with id " + donationId));
+        if (!"CASH".equalsIgnoreCase(donation.getType())) {
+            throw new IllegalStateException("Only CASH donations can be paid for");
+        }
+        modules.payments().setGateway(modules.gateway(method));
+        Payment payment = modules.payments().pay(donation, donation.getQuantity(), account);
+        record("payForDonation #" + donationId);
+        return payment;
     }
 
     /** A volunteer claims a donation (State pattern) and gets the pick-up as a task. */
@@ -83,11 +88,10 @@ public class FoodRescueFacade {
         if (volunteer == null) {
             throw new IllegalArgumentException("Volunteer is required");
         }
-        return invoker.invoke("claimDonation #" + id, () -> {
-            Donation donation = donations.claimDonation(id);
-            users.assignTask(volunteer, "Pick up donation #" + id + " (" + donation.getDescription() + ")");
-            return donation;
-        });
+        Donation donation = donations.claimDonation(id);
+        users.assignTask(volunteer, "Pick up donation #" + id + " (" + donation.getDescription() + ")");
+        record("claimDonation #" + id);
+        return donation;
     }
 
     /** Gives a volunteer a task. */
@@ -95,10 +99,8 @@ public class FoodRescueFacade {
         if (volunteer == null) {
             throw new IllegalArgumentException("Volunteer is required");
         }
-        invoker.invoke("assignVolunteer " + volunteer.getUserID(), () -> {
-            users.assignTask(volunteer, task);
-            return null;
-        });
+        users.assignTask(volunteer, task);
+        record("assignVolunteer " + volunteer.getUserID());
     }
 
     /** Registers a user for the reminders of an event (eventId is the donation's id). */
@@ -106,13 +108,12 @@ public class FoodRescueFacade {
         if (user == null) {
             throw new IllegalArgumentException("User is required");
         }
-        return invoker.invoke("registerForEvent #" + eventId, () -> {
-            Donation donation = donations.findDonation(eventId)
-                    .orElseThrow(() -> new IllegalArgumentException("No event (donation) with id " + eventId));
-            DonationEvent event = modules.eventFor(donation);
-            event.registerUsers(user);
-            return event;
-        });
+        Donation donation = donations.findDonation(eventId)
+                .orElseThrow(() -> new IllegalArgumentException("No event (donation) with id " + eventId));
+        DonationEvent event = modules.eventFor(donation);
+        event.registerUsers(user);
+        record("registerForEvent #" + eventId);
+        return event;
     }
 
     /** Hands a donation over to a beneficiary: picks it up if needed, then delivers it. */
@@ -120,21 +121,30 @@ public class FoodRescueFacade {
         if (donation == null || beneficiary == null) {
             throw new IllegalArgumentException("Donation and beneficiary are required");
         }
-        return invoker.invoke("distributeFood #" + donation.getDonationID(), () -> {
-            int id = donation.getDonationID();
-            Donation current = donations.findDonation(id)
-                    .orElseThrow(() -> new IllegalArgumentException("No donation with id " + id));
-            if (current.getSt() == Donation.Status.CLAIMED) {
-                donations.pickUpDonation(id);
-            }
-            Donation delivered = donations.deliverDonation(id); // State pattern rejects any other status
-            modules.eventFor(delivered).registerUsers(beneficiary);
-            return delivered;
-        });
+        int id = donation.getDonationID();
+        Donation current = donations.findDonation(id)
+                .orElseThrow(() -> new IllegalArgumentException("No donation with id " + id));
+        if (current.getSt() == Donation.Status.CLAIMED) {
+            donations.pickUpDonation(id);
+        }
+        Donation delivered = donations.deliverDonation(id); // State pattern rejects any other status
+        modules.eventFor(delivered).registerUsers(beneficiary);
+        record("distributeFood #" + id);
+        return delivered;
     }
 
+    /** The Command pattern invoker (CommandDP) shared with the rest of the system for undoable donation commands. */
     public CommandInvoker getInvoker() {
         return invoker;
+    }
+
+    /** Names of the facade actions that succeeded, oldest first. */
+    public List<String> getHistory() {
+        return List.copyOf(history);
+    }
+
+    private void record(String action) {
+        history.add(action); // recorded only when the action succeeded
     }
 
     /**
@@ -143,10 +153,10 @@ public class FoodRescueFacade {
      */
     public ImpactReport generateImpactReport(User requester) {
         String who = requester == null ? "anonymous" : requester.getEmail();
-        return invoker.invoke("generateImpactReport by " + who, () -> {
-            AdminService adminProxy = new AdminProtectionProxy(
-                    new RealAdminService(donations, users), requester);
-            return adminProxy.getImpactReport();
-        });
+        AdminService adminProxy = new AdminProtectionProxy(
+                new RealAdminService(donations, users), requester);
+        ImpactReport report = adminProxy.getImpactReport();
+        record("generateImpactReport by " + who);
+        return report;
     }
 }
