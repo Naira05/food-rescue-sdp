@@ -64,12 +64,13 @@ public class PaymentService implements CoreModule {
         if (donation == null) {
             throw new IllegalArgumentException("Donation is required");
         }
-        PaymentResult result = gateway.charge(amount, account);
+        String transactionRef = gateway.charge(amount, account);
+        boolean paid = transactionRef != null;
         Payment payment = new Payment(nextPaymentId++, donation.getDonationID(), donation.getDonorID(),
-                amount, gateway.getMethodName(), result.isSuccess() ? Payment.PAID : Payment.FAILED,
-                result.getTransactionRef(), LocalDateTime.now());
+                amount, gateway.getMethodName(), paid ? Payment.PAID : Payment.FAILED,
+                transactionRef, LocalDateTime.now());
         payments.add(payment);
-        if (result.isSuccess()) {
+        if (paid) {
             paidThrough.put(payment.getPaymentId(), gateway);
         }
         return payment;

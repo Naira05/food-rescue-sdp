@@ -15,13 +15,12 @@ public class AdapterDemo {
         System.out.println("--- Paying by bank card ---");
         Payment byCard = service.pay(cash, 500, "4111 1111 1111 1111");
         System.out.println(byCard);
-        System.out.println(service.pay(cash, 500, "1234 5678 9012 3456"));
+        System.out.println(service.pay(cash, 500, "1234"));
 
         System.out.println("--- Same service, switched to an e-wallet ---");
         service.setGateway(new EWalletPaymentAdapter(new EWalletAPI()));
         Payment byWallet = service.pay(cash, 500, "01012345678");
         System.out.println(byWallet);
-        System.out.println(service.pay(cash, 20000, "01012345678"));
         System.out.println(service.pay(cash, 100, "12345"));
 
         System.out.println("--- Refunds go back through the provider that took the payment ---");

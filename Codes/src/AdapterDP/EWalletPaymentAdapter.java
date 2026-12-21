@@ -13,18 +13,15 @@ public class EWalletPaymentAdapter implements PaymentGateway {
     }
 
     @Override
-    public PaymentResult charge(double amount, String phoneNumber) {
+    public String charge(double amount, String phoneNumber) {
         BigDecimal value = BigDecimal.valueOf(amount).setScale(2, RoundingMode.HALF_UP);
-        EWalletAPI.TransferReceipt receipt = api.requestTransfer(phoneNumber, value);
-        if (EWalletAPI.COMPLETED.equals(receipt.state())) {
-            return PaymentResult.approved(receipt.transferId(), "Paid from wallet " + phoneNumber);
-        }
-        return PaymentResult.declined("DECLINED: " + receipt.reason());
+        String reply = api.requestTransfer(phoneNumber, value);
+        return reply.equals("REJECTED") ? null : reply;
     }
 
     @Override
     public boolean refund(String transactionRef) {
-        return EWalletAPI.CANCELLED.equals(api.cancelTransfer(transactionRef));
+        return api.cancelTransfer(transactionRef).equals("CANCELLED");
     }
 
     @Override

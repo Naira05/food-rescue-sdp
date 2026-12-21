@@ -10,13 +10,11 @@ public class CardPaymentAdapter implements PaymentGateway {
     }
 
     @Override
-    public PaymentResult charge(double amount, String cardNumber) {
-        long cents = Math.round(amount * 100);
+    public String charge(double amount, String cardNumber) {
         try {
-            String txId = api.authorizeAndCapture(cardNumber, cents);
-            return PaymentResult.approved(txId, "Card ending " + lastFour(cardNumber) + " charged");
+            return api.authorizeAndCapture(cardNumber, Math.round(amount * 100));
         } catch (IllegalStateException e) {
-            return PaymentResult.declined(e.getMessage());
+            return null;
         }
     }
 
@@ -28,10 +26,5 @@ public class CardPaymentAdapter implements PaymentGateway {
     @Override
     public String getMethodName() {
         return "Bank card";
-    }
-
-    private static String lastFour(String cardNumber) {
-        String digits = cardNumber.replaceAll("\\D", "");
-        return digits.length() >= 4 ? digits.substring(digits.length() - 4) : digits;
     }
 }
