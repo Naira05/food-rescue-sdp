@@ -296,3 +296,30 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:
 
 @media (max-width:960px){.row3,.steps3,.row{grid-template-columns:1fr}.side{max-height:none}}
 @media print{.side,.nav,.head .btn{display:none!important}}
+@media print {
+  body.print-certificate * {
+    visibility: hidden !important;
+  }
+
+  body.print-certificate #certificatePanel,
+  body.print-certificate #certificatePanel * {
+    visibility: visible !important;
+  }
+
+  body.print-certificate #certificatePanel {
+    position: absolute !important;
+    left: 0 !important;
+    top: 0 !important;
+    width: 100% !important;
+    background: white !important;
+    color: black !important;
+    border: none !important;
+    box-shadow: none !important;
+    margin: 0 !important;
+    padding: 30px !important;
+  }
+
+  body.print-certificate #pc {
+    display: none !important;
+  }
+}

@@ -184,9 +184,24 @@ async function hoursView(main) {
     `<div class="mini"><div class="stat"><div class="n">${fmt(v.totalHours)}</div><div class="l">Hours logged</div></div><div class="stat"><div class="n">${v.tasks.length}</div><div class="l">Tasks</div></div><div class="stat"><div class="n">${v.skills.length}</div><div class="l">Skills</div></div></div>
     <div class="row"><div class="panel"><h3>Log hours</h3><form class="inline" id="hf"><input name="hours" type="number" min="0.1" step="any" placeholder="Hours, e.g. 2.5" required><button class="btn btn-accent">Log</button></form>
       <h3 style="margin-top:22px">Your tasks</h3>${v.tasks.length ? `<div class="list">${v.tasks.map(t => `<div class="item"><div><b>${esc(t.description)}</b><small>${t.hours}h${t.requiredSkills ? ' · needs ' + esc(t.requiredSkills) : ''}</small></div></div>`).join('')}</div>` : '<p class="hint" style="text-align:left">No tasks yet. The admin can assign you one that matches your skills.</p>'}</div>
-    <div class="panel"><h3>Certificate</h3>${term(v.certificate)}<button class="btn btn-ghost btn-sm" id="pc">🖨️ Print</button></div></div>`;
+    <div class="panel" id="certificatePanel">
+      <h3>Certificate</h3>
+      <div id="certificateContent">
+        ${term(v.certificate)}
+      </div>
+      <button class="btn btn-ghost btn-sm" id="pc">🖨️ Print</button>
+    </div>`;
   $('#hf').onsubmit = guard(async e => { e.preventDefault(); await api('volunteer/hours', 'POST', Object.fromEntries(new FormData(e.target))); toast('Hours saved'); again(); });
-  $('#pc').onclick = () => window.print();
+  $('#pc').onclick = () => {
+    document.body.classList.add('print-certificate');
+
+    window.print();
+
+    window.addEventListener('afterprint', function cleanup() {
+      document.body.classList.remove('print-certificate');
+      window.removeEventListener('afterprint', cleanup);
+    });
+  };
 }
 
 async function impactView(main) {
@@ -346,18 +361,17 @@ async function templateView(main) {
 
 /* ================================================================ ADMIN: quick actions  */
 const friendly = h => h.replace(/^makeDonation.*/, 'Donation created').replace(/^payForDonation (#\d+)/, 'Payment for donation $1')
-  .replace(/^claimDonation (#\d+)/, 'Donation $1 claimed').replace(/^assignVolunteer.*/, 'Task given to a volunteer')
-  .replace(/^registerForEvent (#\d+)/, 'Someone followed donation $1').replace(/^distributeFood (#\d+)/, 'Donation $1 handed out')
+  .replace(/^claimDonation (#\d+)/, 'Donation $1 claimed').replace(/^assignVolunteer.*/, 'Task given to a volunteer').
+  replace(/^distributeFood (#\d+)/, 'Donation $1 handed out')
   .replace(/^generateImpactReport.*/, 'Impact report generated');
 
 async function facadeView(main) {
   const [f, users, don] = await Promise.all([api('facade'), api('users'), api('donations')]);
   const vols = users.filter(u => u.role === 'VOLUNTEER'), bens = users.filter(u => u.role === 'BENEFICIARY');
   main.innerHTML = head('Quick actions', 'Common jobs in one place.') +
-    `<div class="row3">
+    `<div class="row2">
       <div class="panel"><h3>Give a volunteer a task</h3>${vols.length ? `<form id="f1"><div class="field"><label>Volunteer</label><select name="volunteerId">${opts(vols, userOpt)}</select></div><div class="field"><label>Task</label><input name="task" placeholder="Deliver supplies to the kitchen" required></div><button class="btn btn-accent">Give task</button></form>` : '<p class="hint">No volunteers yet.</p>'}</div>
       <div class="panel"><h3>Hand a donation to a beneficiary</h3>${don.length && bens.length ? `<form id="f2"><div class="field"><label>Donation</label><select name="id">${opts(don, donOpt)}</select></div><div class="field"><label>Beneficiary</label><select name="beneficiaryId">${opts(bens, userOpt)}</select></div><div class="field"><label>Quantity (blank = all)</label><input name="quantity" type="number" min="0.1" step="any"></div><button class="btn btn-accent">Hand out</button></form>` : '<p class="hint">Needs a donation and a beneficiary.</p>'}<div id="r2"></div></div>
-      <div class="panel"><h3>Follow a donation</h3>${don.length ? `<form id="f3"><div class="field"><label>Donation</label><select name="id">${opts(don, donOpt)}</select></div><div class="inline"><button class="btn btn-accent" data-a="follow">Follow it</button><button class="btn btn-ghost" data-a="remind">Send reminders</button></div></form><div id="r3"></div>` : '<p class="hint">No donations yet.</p>'}</div></div>
     <div class="panel"><h3>Recent quick actions and donations made through the app</h3>${f.history.length ? `<div class="list">${f.history.slice().reverse().map(h => `<div class="item"><div>${esc(friendly(h))}</div></div>`).join('')}</div>` : empty('🏛️', 'Nothing yet.')}</div>`;
   const f1 = $('#f1'); if (f1) f1.onsubmit = guard(async e => { e.preventDefault(); await api('facade/assign', 'POST', Object.fromEntries(new FormData(e.target))); toast('Task given — the volunteer sees it in My assignments'); again(); });
   const f2 = $('#f2'); if (f2) f2.onsubmit = async e => {
@@ -365,11 +379,6 @@ async function facadeView(main) {
     try { await api(`donations/${b.id}/distribute`, 'POST', b); toast('Handed out'); again(); }
     catch (er) { $('#r2').innerHTML = `<div class="result bad" style="margin-top:10px">${esc(er.message)}</div>`; }
   };
-  const f3 = $('#f3'); if (f3) f3.querySelectorAll('[data-a]').forEach(b => b.onclick = guard(async e => {
-    e.preventDefault(); const id = new FormData(f3).get('id');
-    if (b.dataset.a === 'follow') { const r = await api(`donations/${id}/follow`, 'POST'); $('#r3').innerHTML = `<p class="hint" style="text-align:left">Following: ${r.followers.map(esc).join(', ') || '—'}</p>`; again(); }
-    else { const r = await api(`donations/${id}/remind`, 'POST'); toast(`${r.sent} reminder${r.sent === 1 ? '' : 's'} sent`); }
-  }));
 }
 
 /* ================================================================ ADMIN: features on/off, volunteers, distributions  */
@@ -391,6 +400,6 @@ async function modulesView(main) {
 Object.assign(VIEWS, {
   payments: paymentsView, adapter: paymentsView, docs: docsView, decorator: docsView, events: eventsView,
   hours: hoursView, impact: impactView, tasks: tasksView, factory: factoryView,
-  state: stateView, command: commandView, observer: observerView, strategy: strategyView, proxy: proxyView,
+  state: stateView, command: commandView, observer: observerView, proxy: proxyView,
   template: templateView, facade: facadeView, modules: modulesView
 });
