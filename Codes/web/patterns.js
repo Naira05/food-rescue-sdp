@@ -13,43 +13,93 @@ const term = t => `<pre class="term">${esc(t)}</pre>`;
 
 /* ================================================================ donation form (Factory Method)  */
 const KINDS = {
-  STANDARD: { label: 'Standard', icon: '📦', rules: ['Choose one of the donation types', 'Quantity and unit are required', 'Expiry date must be today or later'] },
   CASH: { label: 'Cash', icon: '💵', rules: ['Amount must be positive', 'Currency is a 3-letter code (EGP, USD…)'] },
   FOOD: { label: 'Food', icon: '🍲', rules: ['Quantity must be positive', 'Unit is required (kg, meals, boxes…)', 'Expiry date must be today or later'] },
   GOODS: { label: 'Goods', icon: '🧥', rules: ['Quantity must be a whole number', 'Unit is optional (defaults to “pcs”)'] }
 };
 
-function donationFields(kind, types) {
+function donationFields(kind) {
   const tomorrow = new Date(Date.now() + 864e5).toISOString().slice(0, 10);
   const today = new Date().toISOString().slice(0, 10);
-  const desc = `<div class="field"><label>Description</label><input name="description" placeholder="${kind === 'CASH' ? 'e.g. Monthly support' : kind === 'GOODS' ? 'e.g. Kitchen supplies' : 'e.g. Grilled chicken with rice'}" required></div>`;
-  const expiry = `<div class="field"><label>Expiry date</label><input name="expiryDate" type="date" min="${today}" value="${tomorrow}" required></div>`;
-  if (kind === 'CASH') return desc + `<div class="row"><div class="field"><label>Amount</label><input name="quantity" type="number" min="1" step="any" required></div>
-    <div class="field"><label>Currency</label><input name="unit" value="EGP" maxlength="3" required></div></div>`;
-  if (kind === 'GOODS') return desc + `<div class="row"><div class="field"><label>Quantity (whole)</label><input name="quantity" type="number" min="1" step="1" required></div>
-    <div class="field"><label>Unit (optional)</label><input name="unit" placeholder="pcs"></div></div>`;
-  const type = kind === 'STANDARD' ? `<div class="field"><label>Type</label><select name="type">${opts(types, t => `<option>${esc(t)}</option>`)}</select></div>` : '';
-  return type + desc + `<div class="row"><div class="field"><label>Quantity</label><input name="quantity" type="number" min="0.1" step="any" required></div>
-    <div class="field"><label>Unit</label><input name="unit" placeholder="kg / meals / boxes" required></div></div>` + expiry;
-}
 
+  const desc = `<div class="field">
+    <label>Description</label>
+    <input name="description"
+      placeholder="${kind === 'CASH' ? 'e.g. Monthly support' :
+        kind === 'GOODS' ? 'e.g. Kitchen supplies' :
+        'e.g. Grilled chicken with rice'}"
+      required>
+  </div>`;
+
+  const expiry = `<div class="field">
+    <label>Expiry date</label>
+    <input name="expiryDate" type="date"
+      min="${today}" value="${tomorrow}" required>
+  </div>`;
+
+  if (kind === 'CASH') {
+    return desc + `
+      <div class="row">
+        <div class="field">
+          <label>Amount</label>
+          <input name="quantity" type="number" min="0.1"
+            step="any" required>
+        </div>
+        <div class="field">
+          <label>Currency</label>
+          <input name="unit" value="EGP" maxlength="3" required>
+        </div>
+      </div>`;
+  }
+
+  if (kind === 'GOODS') {
+    return desc + `
+      <div class="row">
+        <div class="field">
+          <label>Quantity (whole)</label>
+          <input name="quantity" type="number" min="1"
+            step="1" required>
+        </div>
+        <div class="field">
+          <label>Unit (optional)</label>
+          <input name="unit" placeholder="pcs">
+        </div>
+      </div>` + expiry;
+  }
+
+  return desc + `
+    <div class="row">
+      <div class="field">
+        <label>Quantity</label>
+        <input name="quantity" type="number" min="0.1"
+          step="any" required>
+      </div>
+      <div class="field">
+        <label>Unit</label>
+        <input name="unit" placeholder="kg / meals / boxes" required>
+      </div>
+    </div>` + expiry;
+}
 /** Binds a kind switcher + fields area. Returns a function that gives the body to send. */
 function bindKindForm(root, types) {
-  let kind = 'STANDARD';
+  let kind = 'FOOD';
   const draw = () => {
     root.querySelectorAll('.seg [data-v]').forEach(b => b.classList.toggle('on', b.dataset.v === kind));
-    $('#kf', root).innerHTML = donationFields(kind, types);
+    $('#kf', root).innerHTML = donationFields(kind);
     $('#kr', root).innerHTML = `<b>${KINDS[kind].icon} ${KINDS[kind].label} donation</b><ul>${opts(KINDS[kind].rules, r => `<li>${esc(r)}</li>`)}</ul>`;
   };
   root.querySelectorAll('.seg [data-v]').forEach(b => b.onclick = () => { kind = b.dataset.v; draw(); });
   draw();
-  return form => { const body = Object.fromEntries(new FormData(form)); if (kind !== 'STANDARD') body.kind = kind; return body; };
+  return form => {
+           const body = Object.fromEntries(new FormData(form));
+           body.kind = kind;
+           return body;
+         };
 }
 
-const kindSeg = () => seg('kind', Object.entries(KINDS).map(([k, v]) => [k, `${v.icon} ${v.label}`]), 'STANDARD');
+const kindSeg = () => seg('kind', Object.entries(KINDS).map(([k, v]) => [k, `${v.icon} ${v.label}`]), 'FOOD');
 
 async function donationModal() {
-  const types = await api('types');
   const o = document.createElement('div');
   o.className = 'overlay';
   o.onclick = e => { if (e.target === o) o.remove(); };
@@ -57,7 +107,7 @@ async function donationModal() {
     ${kindSeg()}<div class="rules" id="kr"></div>
     <form id="df"><div id="kf"></div><button class="btn btn-accent">Share this donation</button></form><div class="err" id="de"></div></div>`;
   document.body.append(o);
-  const bodyOf = bindKindForm(o, types);
+  const bodyOf = bindKindForm(o);
   $('#df', o).onsubmit = async e => {
     e.preventDefault();
     try {
@@ -231,12 +281,12 @@ async function tasksView(main) {
 
 /* ================================================================ ADMIN: add a donation for a donor  */
 async function factoryView(main) {
-  const [users, types] = await Promise.all([api('users'), api('types')]);
+  const users = await api('users');
   const donors = users.filter(u => u.role === 'DONOR');
   main.innerHTML = head('Add donation', 'Record a donation on behalf of a donor.') +
     `<div class="panel" style="max-width:640px">${donors.length ? `<form id="ff"><div class="field"><label>Donor</label><select name="donorId">${opts(donors, userOpt)}</select></div>${kindSeg()}<div class="rules" id="kr"></div><div id="kf" style="margin-top:12px"></div><button class="btn btn-accent">Save donation</button></form><div id="fr"></div>` : empty('🍲', 'Register a donor first.')}</div>`;
   if (!donors.length) return;
-  const bodyOf = bindKindForm(main, types);
+  const bodyOf = bindKindForm(main);
   $('#ff').onsubmit = async e => {
     e.preventDefault();
     try {
@@ -280,13 +330,17 @@ async function stateView(main) {
 
 /* ================================================================ ADMIN: edit history with undo  */
 async function commandView(main) {
-  const [c, users, types, don] = await Promise.all([api('commands'), api('users'), api('types'), api('donations')]);
+  const [c, users, don] = await Promise.all([
+    api('commands'),
+    api('users'),
+    api('donations')
+  ]);
   const donors = users.filter(u => u.role === 'DONOR');
   const tomorrow = new Date(Date.now() + 864e5).toISOString().slice(0, 10);
   main.innerHTML = head('Edit history', 'Add, change or delete donations here, and undo the last change if needed.') +
     `<div class="row3">
       <div class="panel"><h3>Add</h3>${donors.length ? `<form id="c1"><div class="field"><label>Donor</label><select name="donorId">${opts(donors, userOpt)}</select></div>
-        <div class="field"><label>Type</label><select name="type">${opts(types, t => `<option>${esc(t)}</option>`)}</select></div>
+        <div class="field"><label>Donation kind</label><select name="kind" required><option value="FOOD">Food</option><option value="GOODS">Goods</option><option value="CASH">Cash</option></select></div>
         <div class="field"><label>Description</label><input name="description" required></div>
         <div class="row"><div class="field"><label>Qty</label><input name="quantity" type="number" min="0.1" step="any" required></div><div class="field"><label>Unit</label><input name="unit" required></div></div>
         <div class="field"><label>Expiry</label><input name="expiryDate" type="date" value="${tomorrow}" required></div><button class="btn btn-accent">Add donation</button></form>` : '<p class="hint">Register a donor first.</p>'}</div>

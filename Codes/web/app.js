@@ -149,7 +149,7 @@ const MENUS = {
   DONOR: [['mine', '📦', 'My donations'], ['payments', '💳', 'Payments'], ['docs', '🧾', 'Receipts & tax'], ['events', '📅', 'Events'], ['notes', '🔔', 'Notifications']],
   VOLUNTEER: [['pickups', '🧺', 'Available pickups'], ['tasks', '🚲', 'My assignments'], ['hours', '⏱️', 'Hours & certificate'], ['events', '📅', 'Events'], ['notes', '🔔', 'Notifications']],
   BENEFICIARY: [['browse', '🥗', 'Available food'], ['requests', '📝', 'My requests'], ['impact', '📈', 'My impact'], ['events', '📅', 'Events'], ['notes', '🔔', 'Notifications']],
-  ADMIN: [['overview', '📊', 'Overview'], ['donations', '📦', 'Donations'], ['users', '👥', 'Users'], ['allrequests', '📝', 'Food requests'], ['types', '🏷️', 'Donation types'], ['notes', '🔔', 'Notifications'],
+  ADMIN: [['overview', '📊', 'Overview'], ['donations', '📦', 'Donations'], ['users', '👥', 'Users'], ['allrequests', '📝', 'Food requests'], ['notes', '🔔', 'Notifications'],
     ['-', 'Manage'],
     ['factory', '➕', 'Add donation'], ['state', '🚦', 'Donation progress'], ['adapter', '💳', 'Payments'], ['decorator', '🧾', 'Documents'], ['template', '📑', 'Reports'],
     ['events', '📅', 'Events'], ['facade', '⚡', 'Quick actions'], ['observer', '📡', 'Activity'], ['command', '↩️', 'Edit history'],
@@ -290,15 +290,6 @@ const VIEWS = {
     const r = await api('requests');
     main.innerHTML = head('Food requests', `${r.length} request${r.length === 1 ? '' : 's'} from beneficiaries.`) +
       (r.length ? `<div class="panel tw"><table><tr><th>Date</th><th>Beneficiary</th><th>Item</th><th>Quantity</th></tr>${r.slice().reverse().map(x => `<tr><td>${x.requestedOn}</td><td><b>${esc(x.beneficiaryName)}</b><br><small style="color:var(--muted)">${esc(x.beneficiaryEmail)}</small></td><td>${esc(x.item)}</td><td><span class="pill">${x.quantity}</span></td></tr>`).join('')}</table></div>` : empty('📝', 'No requests yet.'));
-  },
-  async types(main) {
-    const t = await api('types');
-    main.innerHTML = head('Donation types', 'What donors can choose from.') +
-      `<div class="panel"><div class="chips">${t.map(x => `<span class="chip">${esc(x)}<button data-et="${esc(x)}" title="Rename">✎</button><button data-rt="${esc(x)}" title="Remove">✕</button></span>`).join('')}</div>
-      <form class="inline" id="tf"><input name="name" placeholder="New type, e.g. Bakery" required><button class="btn btn-accent">Add type</button></form></div>`;
-    $('#tf').onsubmit = guard(async e => { e.preventDefault(); const r = await api('types', 'POST', Object.fromEntries(new FormData(e.target))); toast(r.added ? 'Type added' : 'Already exists'); dashboard(); });
-    main.querySelectorAll('[data-et]').forEach(b => b.onclick = guard(async () => { const n = prompt('New name for ' + b.dataset.et, b.dataset.et); if (!n || n.trim() === b.dataset.et) return; const r = await api('types/' + encodeURIComponent(b.dataset.et), 'PUT', { name: n.trim() }); toast(r.renamed ? 'Type renamed' : 'Name already exists'); dashboard(); }));
-    main.querySelectorAll('[data-rt]').forEach(b => b.onclick = guard(async () => { await api('types/' + encodeURIComponent(b.dataset.rt), 'DELETE'); toast('Type removed'); dashboard(); }));
   }
 };
 
