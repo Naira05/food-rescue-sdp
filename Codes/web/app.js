@@ -153,7 +153,7 @@ const MENUS = {
     ['-', 'Manage'],
     ['factory', '➕', 'Add donation'], ['state', '🚦', 'Donation progress'], ['adapter', '💳', 'Payments'], ['decorator', '🧾', 'Documents'], ['template', '📑', 'Reports'],
     ['events', '📅', 'Events'], ['facade', '⚡', 'Quick actions'], ['observer', '📡', 'Activity'], ['command', '↩️', 'Edit history'],
-    ['proxy', '🛡️', 'Access & impact report'], ['strategy', '🔔', 'Notification settings'], ['modules', '🧱', 'Features']]
+    ['proxy', '🛡️', 'Access & impact report'],['modules', '🧱', 'Features']]
 };
 
 function dashboard() {

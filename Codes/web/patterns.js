@@ -297,24 +297,6 @@ async function observerView(main) {
   window.feedTimer = setInterval(() => { if (S.tab !== 'observer') return clearInterval(window.feedTimer); again(); }, 3000);
 }
 
-/* ================================================================ ADMIN: notification settings  */
-async function strategyView(main) {
-  const s = await api('strategy');
-  const chan = (t, cur, title, text) => `<div class="panel"><h3>${title}</h3><p class="muted" style="margin-bottom:12px">${text}</p>${seg(t, [['APP', '🔔 In-app'], ['EMAIL', '✉️ E-mail']], cur)}</div>`;
-  main.innerHTML = head('Notification settings', 'Choose how messages are delivered.') +
-    `<div class="row">${chan('donor', s.donor, 'Messages to donors', 'Sent when a donation is created, changes status or is removed.')}${chan('admin', s.admin, 'Messages to the admin', 'Sent for every change. E-mail needs an internet connection and gives up after 5 seconds.')}</div>
-    <div class="panel"><h3>Send a test message</h3><form class="inline" id="sf"><select name="target" style="max-width:210px"><option value="donor">Donor setting</option><option value="admin">Admin setting</option></select>
-      <input name="recipient" placeholder="Recipient e-mail" required><input name="message" placeholder="Message" value="Hello from Food Rescue" required><button class="btn btn-accent">Send</button></form><div id="sr" style="margin-top:12px"></div></div>`;
-  main.querySelectorAll('.seg').forEach(g => g.querySelectorAll('[data-v]').forEach(b => b.onclick = guard(async () => {
-    await api('strategy', 'PUT', { target: g.dataset.seg, channel: b.dataset.v }); toast(`${g.dataset.seg === 'donor' ? 'Donor' : 'Admin'} messages now go ${b.dataset.v === 'APP' ? 'in-app' : 'by e-mail'}`); again();
-  })));
-  $('#sf').onsubmit = guard(async e => {
-    e.preventDefault(); $('#sr').innerHTML = '<p class="muted">Sending…</p>';
-    const r = await api('strategy/test', 'POST', Object.fromEntries(new FormData(e.target)));
-    $('#sr').innerHTML = `<div class="result ${r.success ? 'good' : 'bad'}">${r.success ? '✅ Sent' : '❌ Not sent'} (${r.channel === 'APP' ? 'in-app' : 'e-mail'})<small>${esc(r.details)}</small></div>`;
-  });
-}
-
 /* ================================================================ ADMIN: access log + impact report  */
 async function proxyView(main) {
   const [log, v] = await Promise.all([api('proxy/log'), api('proxy/report')]);
