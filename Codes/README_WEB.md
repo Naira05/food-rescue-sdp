@@ -1,55 +1,43 @@
-# Food Rescue – Web UI (all design patterns)
+# Food Rescue – Web UI
 
-Folder layout (next to `src`):
-  web/index.html  web/style.css  web/app.js  web/patterns.js
-  src/Server.java  src/PatternRoutes.java
-  lib/sqlite-jdbc-<version>.jar   (+ the jakarta.mail jars you already use)
+Files:
 
-Run (from the project root, where `web/` lives):
-  javac -encoding UTF-8 -cp "lib/*" -d out $(find src -name "*.java")
-  java  -cp "out:lib/*" Server            (Windows: use ; instead of :)
-Open http://localhost:8080
-Admin: sdpproject41@gmail.com / admin123
+```
+Codes/web/      index.html, style.css, app.js, patterns.js
+Codes/src/      Server.java (basic routes), PatternRoutes.java (Phase 2 routes)
+lib/            SQLite driver and Jakarta Mail
+```
+
+Run from the root folder `food-rescue-sdp`:
+
+```
+javac -encoding UTF-8 -cp "lib/*" -d out $(find Codes/src -name "*.java")
+java -Dweb.dir=Codes/web -cp "out:lib/*" Server
+```
+
+On Windows, use the PowerShell commands in the main `README.md`. Then open http://localhost:8080.
 
 ## Where each pattern is in the web app
-Log in as the admin: the sidebar has a "Design patterns" section (Patterns map first).
 
-| Pattern          | Page (admin)       | Also visible to                                   |
-|------------------|--------------------|---------------------------------------------------|
-| MVC              | whole app          | all roles                                         |
-| Singleton        | Patterns map       | tax deduction (donor), certificate (volunteer)    |
-| Factory Method   | Factory Method     | donor: "New donation" → Cash / Food / Goods tabs  |
-| Adapter          | Adapter            | donor: Payments (card / e-wallet, refund)         |
-| Decorator        | Decorator          | donor: Receipts & tax (receipt + tax document)    |
-| Facade           | Facade             | claim / create / pay all go through it            |
-| Proxy            | Proxy              | every admin call is logged by the Protection Proxy|
-| Observer         | Observer           | donor: Notifications; Follow button on donations  |
-| Strategy         | Strategy           | switch in-app / e-mail while running              |
-| State            | State              | volunteer: My assignments (pick up → deliver)     |
-| Command          | Command & undo     | Facade history                                    |
-| Template Method  | Template Method    |                                                   |
-| Core modules     | Core modules, Events | volunteer: Hours & certificate; beneficiary: My impact |
+| Pattern | Admin page | Other roles |
+|---|---|---|
+| MVC | whole app | all roles |
+| Singleton | Impact & access | donor: Receipts & tax; volunteer: Hours & certificate |
+| Factory Method | Donations (add) | donor: New donation (Cash / Food / Goods) |
+| Adapter | Payments | donor: Payments (card or e-wallet) |
+| Decorator | – | donor: Receipts & tax |
+| Facade | Quick actions | used when creating, claiming and paying |
+| Proxy | Impact & access | – |
+| Observer | Live activity | Notifications; Follow button on donations |
+| Strategy | Notifications | donors get in-app messages, the admin gets email |
+| State | Donations | volunteer: My assignments; beneficiary: Available food |
+| Command | Edit & undo | – |
+| Template Method | Reports | – |
+| Core modules | Modules & teams, Events | volunteer: Hours & certificate; beneficiary: My impact |
 
 ## Notes
-- The pattern classes are unchanged. `PatternRoutes.java` only calls them and returns JSON.
+
+- Payments and claims are saved in the database.
 - Template pages and reports print to the console, so the server captures that output for the page.
-- Payments are kept in memory by `PaymentService`: they reset when the server restarts.
-- `EmailStrategy` got 5 s SMTP timeouts, so an offline machine does not freeze the server.
-- The Gmail app password is written in `EmailStrategy.java`. Anyone with the code can use it:
-  create a new app password and read it from an environment variable instead.
-
-
-## Developer note: page names vs. patterns (not shown to users)
-| Page in the UI | Pattern behind it |
-|---|---|
-| Add donation | Factory Method |
-| Donation progress | State |
-| Payments | Adapter |
-| Documents | Decorator |
-| Reports | Template Method |
-| Quick actions | Facade |
-| Activity | Observer |
-| Edit history | Command |
-| Access & impact report | Proxy (protection + virtual) |
-| Notification settings | Strategy |
-| Features | Core modules |
+- `EmailStrategy` stops waiting after 5 seconds, so an offline machine does not freeze the server.
+- The email account is read from `mail.properties`. See "Email setup" in the main `README.md`.
