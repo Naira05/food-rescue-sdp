@@ -8,7 +8,15 @@ const LOGO = `<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2
 const ICON = { DONOR: '🍲', VOLUNTEER: '🚲', BENEFICIARY: '🤲', ADMIN: '🛡️' };
 const LABEL = { DONOR: 'Donor', VOLUNTEER: 'Volunteer', BENEFICIARY: 'Beneficiary', ADMIN: 'Admin' };
 
+const saving = new Set();   // changes still being saved, so a double click does not save twice
 async function api(path, method = 'GET', body) {
+  if (method === 'GET') return request(path, method, body);
+  const key = method + path + JSON.stringify(body);
+  if (saving.has(key)) throw new Error('Still saving, please wait');
+  saving.add(key);
+  try { return await request(path, method, body); } finally { saving.delete(key); }
+}
+async function request(path, method, body) {
   const res = await fetch('/api/' + path, {
     method,
     headers: { 'Content-Type': 'application/json', ...(S.token ? { Authorization: 'Bearer ' + S.token } : {}) },
