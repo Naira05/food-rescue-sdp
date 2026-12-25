@@ -5,7 +5,7 @@ A Java application that connects food donors with volunteers and beneficiaries. 
 ## Design patterns used
 
 | Pattern | Where | What it does here |
-|__-|__-|__-|
+|---|---|---|
 | MVC | `MVC/` | Separates the UI (`view`), logic (`controller`) and data (`donation`, `user`, `database`). |
 | Observer | `ObserverDP/` | `DonationModel` announces donation events. `DonationView`, `DonorNotification` and `AdminNotification` react to changes. |
 | Strategy | `StrategyDP/` | `CommunicationManager` sends messages through interchangeable `EmailStrategy` and `APPStrategy`. |
