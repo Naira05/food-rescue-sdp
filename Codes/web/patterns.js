@@ -127,8 +127,8 @@ async function receiptModal(id) {
   o.className = 'overlay';
   o.onclick = e => { if (e.target === o) o.remove(); };
   o.innerHTML = `<div class="modal receipt">
-    <div class="tabs no-print"><button data-d="rc" class="on">Receipt</button><button data-d="tx">Tax document</button></div>
-    <div data-doc="rc">
+      <div class="tabs no-print"><button data-d="rc" class="on">Receipt</button>${d.type === 'CASH'? '<button data-d="tx">Tax document</button>': ''}</div>
+      <div data-doc="rc">
       <div class="rc-head"><div class="rc-icon">🧾</div><h2>Donation receipt</h2><p class="sub">${esc(rc.organization)}</p></div>
       <div class="rc-no">${esc(rc.receiptNo)}</div>
       <div class="rc-block">${row('Date', d.donationDate)}${row('Donor', rc.donorName)}${row('E-mail', rc.donorEmail)}${rc.donorAddress ? row('Address', rc.donorAddress) : ''}</div>
@@ -185,13 +185,22 @@ const payTag = s => `<span class="tag t-${s}">${s.toLowerCase()}</span>`;
 async function paymentsView(main) {
   const isAdmin = S.user.role === 'ADMIN';
   const [pay, don] = await Promise.all([api('payments'), api('donations')]);
+  const paidDonationIds = new Set(
+    (pay.payments || [])
+      .filter(p => p.status === 'PAID')
+      .map(p => Number(p.donationId))
+  );
+
   const cash = don.filter(d => d.type === 'CASH');
   main.innerHTML = head('Payments', isAdmin ? 'Every payment made on the platform.' : 'Pay your cash donations by card or e-wallet.') +
     (!pay.enabled ? `<div class="notice">⚠️ The Payments module is switched off (see Features).</div>` : '') +
-    (isAdmin ? '' : `<div class="panel"><h3>Your cash donations</h3>${cash.length ? `<div class="list">${cash.slice().reverse().map(d => `<div class="item"><div><b>${esc(d.description)}</b><small>#${d.id} · ${d.quantity} ${esc(d.unit)} · ${d.donationDate}</small></div><button class="btn btn-accent btn-sm" data-pay="${d.id}">💳 Pay</button></div>`).join('')}</div>` : empty('💵', 'No cash donations yet. Create one with the “Cash” tab.')}</div>`) +
+    (isAdmin ? '' : `<div class="panel"><h3>Your cash donations</h3>${cash.length ? `<div class="list">${cash.slice().reverse().map(d => `<div class="item"><div><b>${esc(d.description)}</b><small>#${d.id} · ${d.quantity} ${esc(d.unit)} · ${d.donationDate}</small></div>${paidDonationIds.has(Number(d.id))
+                                                                                                                                                                                                                                                                               ? `<span class="tag t-PAID">PAID</span>`
+                                                                                                                                                                                                                                                                               : `<button class="btn btn-accent btn-sm" data-pay="${d.id}">💳 Pay</button>`
+                                                                                                                                                                                                                                                                             }</div>`).join('')}</div>` : empty('💵', 'No cash donations yet. Create one with the “Cash” tab.')}</div>`) +
     `<div class="panel tw"><h3>Payment history</h3>${pay.payments.length ? `<table><tr><th>#</th><th>Donation</th><th>Amount</th><th>Method</th><th>Status</th><th>Reference</th><th>When</th><th></th></tr>${pay.payments.slice().reverse().map(p => `<tr>
       <td>${p.id}</td><td>#${p.donationId}</td><td>${fmt(p.amount)}</td><td>${esc(p.method)}</td><td>${payTag(p.status)}</td><td><small>${esc(p.transactionRef || '—')}</small></td><td><small>${esc(p.paidAt.replace('T', ' ').slice(0, 16))}</small></td>
-      <td>${p.status === 'PAID' ? `<button class="btn btn-danger btn-sm" data-refund="${p.id}">Refund</button>` : ''}</td></tr>`).join('')}</table>` : empty('🧾', 'No payments yet.')}</div>`;
+      <td>${isAdmin && p.status === 'PAID'? `<button class="btn btn-danger btn-sm" data-refund="${p.id}">Refund</button>`: `<span></span>`}</td></tr>`).join('')}</table>` : empty('🧾', 'No payments yet.')}</div>`;
   main.querySelectorAll('[data-pay]').forEach(b => b.onclick = () => payModal(+b.dataset.pay));
   main.querySelectorAll('[data-refund]').forEach(b => b.onclick = guard(async () => {
     const r = await api(`payments/${b.dataset.refund}/refund`, 'POST');
@@ -424,10 +433,10 @@ async function facadeView(main) {
   const vols = users.filter(u => u.role === 'VOLUNTEER'), bens = users.filter(u => u.role === 'BENEFICIARY');
   main.innerHTML = head('Quick actions', 'Common jobs in one place.') +
     `<div class="row2">
-      <div class="panel"><h3>Give a volunteer a task</h3>${vols.length ? `<form id="f1"><div class="field"><label>Volunteer</label><select name="volunteerId">${opts(vols, userOpt)}</select></div><div class="field"><label>Task</label><input name="task" placeholder="Deliver supplies to the kitchen" required></div><button class="btn btn-accent">Give task</button></form>` : '<p class="hint">No volunteers yet.</p>'}</div>
+      <div class="panel"><h3>Give a volunteer an Assignment</h3>${vols.length ? `<form id="f1"><div class="field"><label>Volunteer</label><select name="volunteerId">${opts(vols, userOpt)}</select></div><div class="field"><label>Assignment</label><input name="task" placeholder="Deliver supplies to the kitchen" required></div><button class="btn btn-accent">Give Assignment</button></form>` : '<p class="hint">No volunteers yet.</p>'}</div>
       <div class="panel"><h3>Hand a donation to a beneficiary</h3>${don.length && bens.length ? `<form id="f2"><div class="field"><label>Donation</label><select name="id">${opts(don, donOpt)}</select></div><div class="field"><label>Beneficiary</label><select name="beneficiaryId">${opts(bens, userOpt)}</select></div><div class="field"><label>Quantity (blank = all)</label><input name="quantity" type="number" min="0.1" step="any"></div><button class="btn btn-accent">Hand out</button></form>` : '<p class="hint">Needs a donation and a beneficiary.</p>'}<div id="r2"></div></div>
     <div class="panel"><h3>Recent quick actions and donations made through the app</h3>${f.history.length ? `<div class="list">${f.history.slice().reverse().map(h => `<div class="item"><div>${esc(friendly(h))}</div></div>`).join('')}</div>` : empty('🏛️', 'Nothing yet.')}</div>`;
-  const f1 = $('#f1'); if (f1) f1.onsubmit = guard(async e => { e.preventDefault(); await api('facade/assign', 'POST', Object.fromEntries(new FormData(e.target))); toast('Task given — the volunteer sees it in My assignments'); again(); });
+  const f1 = $('#f1'); if (f1) f1.onsubmit = guard(async e => { e.preventDefault(); await api('facade/assign', 'POST', Object.fromEntries(new FormData(e.target))); toast('Assignment given — the volunteer sees it in My assignments'); again(); });
   const f2 = $('#f2'); if (f2) f2.onsubmit = async e => {
     e.preventDefault(); const b = Object.fromEntries(new FormData(e.target));
     try { await api(`donations/${b.id}/distribute`, 'POST', b); toast('Handed out'); again(); }

@@ -212,14 +212,25 @@ const VIEWS = {
 
   /* ---- donor */
   async mine(main) {
-    const l = await api('donations');
+      const [l, paymentData] = await Promise.all([
+        api('donations'),
+        api('payments')
+      ]);
+
+      const paidDonationIds = new Set(
+        (paymentData.payments || [])
+          .filter(p => p.status === 'PAID')
+          .map(p => Number(p.donationId))
+      );
     const total = l.reduce((a, d) => a + d.quantity, 0);
     main.innerHTML = head(`Hello, ${esc(S.user.name.split(' ')[0])} 👋`, 'Thank you for feeding your community.', `<button class="btn btn-accent" id="new">＋ New donation</button>`) +
       `<div class="mini"><div class="stat"><div class="n">${l.length}</div><div class="l">Donations</div></div>
        <div class="stat"><div class="n">${l.filter(d => d.status === 'AVAILABLE').length}</div><div class="l">Waiting for pickup</div></div>
        <div class="stat"><div class="n">${l.filter(d => d.status === 'PICKED_UP').length}</div><div class="l">Delivered</div></div>
        <div class="stat"><div class="n">${Math.round(total)}</div><div class="l">Total units shared</div></div></div>` +
-      (l.length ? `<div class="cards">${l.slice().reverse().map((d, i) => donationCard(d, `<button class="btn btn-ghost btn-sm" data-receipt="${d.id}">🧾 Receipt</button>${d.type === 'CASH' ? `<button class="btn btn-accent btn-sm" data-pay="${d.id}">💳 Pay</button>` : ''}`, i)).join('')}</div>` : empty('🍲', 'No donations yet. Your first one takes under a minute.'));
+      (l.length ? `<div class="cards">${l.slice().reverse().map((d, i) => donationCard(d, `<button class="btn btn-ghost btn-sm" data-receipt="${d.id}">🧾 Receipt</button>${d.type === 'CASH' && !paidDonationIds.has(d.id)
+                                                                                                                                                                           ? `<button class="btn btn-accent btn-sm" data-pay="${d.id}">💳 Pay</button>`
+                                                                                                                                                                           : ''}`, i)).join('')}</div>` : empty('🍲', 'No donations yet. Your first one takes under a minute.'));
     $('#new').onclick = donationModal;
     main.querySelectorAll('[data-receipt]').forEach(b => b.onclick = guard(() => receiptModal(b.dataset.receipt)));
     main.querySelectorAll('[data-pay]').forEach(b => b.onclick = () => payModal(+b.dataset.pay));
