@@ -37,7 +37,7 @@ import java.util.concurrent.Executors;
  */
 public class Server {
     static final String ADMIN_EMAIL = "sdpproject41@gmail.com";
-    static final String ADMIN_PASSWORD = "admin123";
+    static final String ADMIN_PASSWORD = System.getenv().getOrDefault("ADMIN_PASSWORD", "admin123");   // set it on the hosting service
 
     static UserController users;
     static DonationController donations;
@@ -58,7 +58,7 @@ public class Server {
         PatternRoutes.init(model, users, donations, donorComms, adminComms);   // facade, modules, pattern pages
         if (users.findByEmail(ADMIN_EMAIL).isEmpty()) {
             users.createAdmin("System Admin", ADMIN_EMAIL, ADMIN_PASSWORD);
-            System.out.println("Admin created: " + ADMIN_EMAIL + " / " + ADMIN_PASSWORD);
+            System.out.println("Admin created: " + ADMIN_EMAIL);
         }
 
         int port = Integer.parseInt(System.getProperty("port", "8080"));

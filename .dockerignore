@@ -1,0 +1,9 @@
+.git
+out
+Report
+docs
+specs
+*.db
+*.zip
+*.drawio
+mail.properties
