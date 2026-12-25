@@ -162,20 +162,35 @@ function payModal(donationId) {
     <button class="btn btn-accent">Pay now</button></form><div id="pr"></div></div>`;
   document.body.append(o);
   let method = 'CARD';
+  const values = { CARD: '', WALLET: '' };
+  const input = $('[name=account]', o);
   const draw = () => {
     o.querySelectorAll('.seg [data-v]').forEach(b => b.classList.toggle('on', b.dataset.v === method));
     $('#al', o).textContent = method === 'CARD' ? 'Card number' : 'Wallet phone number';
-    $('[name=account]', o).placeholder = method === 'CARD' ? '4111 1111 1111 1111' : '01012345678';
+    input.placeholder = method === 'CARD' ? '4111 1111 1111 1111' : '01012345678';
+    input.value = values[method];
     $('#ah', o).textContent = method === 'CARD' ? '16 digits.' : 'Starts with 010, 011, 012 or 015.';
   };
-  o.querySelectorAll('.seg [data-v]').forEach(b => b.onclick = () => { method = b.dataset.v; draw(); });
+  input.oninput = () => { values[method] = input.value; };
+  o.querySelectorAll('.seg [data-v]').forEach(b => b.onclick = () => {
+    if (b.dataset.v === method) return;
+    values[method] = input.value;
+    method = b.dataset.v;
+    $('#pr', o).innerHTML = '';
+    draw();
+    input.focus();
+  });
   draw();
   $('#pf2', o).onsubmit = async e => {
     e.preventDefault();
     try {
       const p = await api(`donations/${donationId}/pay`, 'POST', { method, account: new FormData(e.target).get('account') });
       $('#pr', o).innerHTML = `<div class="result ${p.status === 'PAID' ? 'good' : 'bad'}">${p.status === 'PAID' ? '✅ Approved' : '❌ Declined'} — ${esc(p.method)}${p.transactionRef ? `<small>${esc(p.transactionRef)}</small>` : ''}</div>`;
-      if (p.status === 'PAID') { toast('Payment received. Thank you! 💚'); if (S.tab === 'payments' || S.tab === 'mine') again(); }
+      if (p.status === 'PAID') {
+        toast('Payment received. Thank you! 💚');
+        $('button', e.target).disabled = true;
+        if (S.tab === 'payments' || S.tab === 'mine') again();
+      }
     } catch (er) { $('#pr', o).innerHTML = `<div class="result bad">${esc(er.message)}</div>`; }
   };
 }
@@ -193,7 +208,7 @@ async function paymentsView(main) {
 
   const cash = don.filter(d => d.type === 'CASH');
   main.innerHTML = head('Payments', isAdmin ? 'Every payment made on the platform.' : 'Pay your cash donations by card or e-wallet.') +
-    (!pay.enabled ? `<div class="notice">⚠️ The Payments module is switched off (see Features).</div>` : '') +
+    (!pay.enabled ? `<div class="notice">⚠️ The Payments module is currently unavailable.</div>` : '') +
     (isAdmin ? '' : `<div class="panel"><h3>Your cash donations</h3>${cash.length ? `<div class="list">${cash.slice().reverse().map(d => `<div class="item"><div><b>${esc(d.description)}</b><small>#${d.id} · ${d.quantity} ${esc(d.unit)} · ${d.donationDate}</small></div>${paidDonationIds.has(Number(d.id))
                                                                                                                                                                                                                                                                                ? `<span class="tag t-PAID">PAID</span>`
                                                                                                                                                                                                                                                                                : `<button class="btn btn-accent btn-sm" data-pay="${d.id}">💳 Pay</button>`
@@ -288,24 +303,7 @@ async function tasksView(main) {
   }));
 }
 
-/* ================================================================ ADMIN: add a donation for a donor  */
-async function factoryView(main) {
-  const users = await api('users');
-  const donors = users.filter(u => u.role === 'DONOR');
-  main.innerHTML = head('Add donation', 'Record a donation on behalf of a donor.') +
-    `<div class="panel" style="max-width:640px">${donors.length ? `<form id="ff"><div class="field"><label>Donor</label><select name="donorId">${opts(donors, userOpt)}</select></div>${kindSeg()}<div class="rules" id="kr"></div><div id="kf" style="margin-top:12px"></div><button class="btn btn-accent">Save donation</button></form><div id="fr"></div>` : empty('🍲', 'Register a donor first.')}</div>`;
-  if (!donors.length) return;
-  const bodyOf = bindKindForm(main);
-  $('#ff').onsubmit = async e => {
-    e.preventDefault();
-    try {
-      const d = await api('donations', 'POST', bodyOf(e.target));
-      $('#fr').innerHTML = `<div class="result good">✅ Saved #${d.id}: ${esc(d.type)} · ${d.quantity} ${esc(d.unit)}<small>${esc(d.description)}</small></div>`;
-    } catch (er) { $('#fr').innerHTML = `<div class="result bad">${esc(er.message)}</div>`; }
-  };
-}
-
-/* ================================================================ ADMIN: donation progress  */
+/* ================================================================ donation state diagram (State)  */
 const NODE = { AVAILABLE: [20, 30], CLAIMED: [250, 30], PICKED_UP: [480, 30], DELIVERED: [710, 30], EXPIRED: [250, 170] };
 const EDGE = {
   'AVAILABLE>CLAIMED': 'M150 54 L250 54', 'CLAIMED>PICKED_UP': 'M380 54 L480 54', 'PICKED_UP>DELIVERED': 'M610 54 L710 54',
@@ -314,30 +312,17 @@ const EDGE = {
 const EDGE_LABEL = { 'AVAILABLE>CLAIMED': [200, 44], 'CLAIMED>PICKED_UP': [430, 44], 'PICKED_UP>DELIVERED': [660, 44], 'AVAILABLE>EXPIRED': [120, 168], 'CLAIMED>EXPIRED': [338, 128] };
 const STEP = { claim: 'Claim', pickUp: 'Pick up', deliver: 'Deliver', expire: 'Expire' };
 
-async function stateView(main) {
-  const [{ states }, don] = await Promise.all([api('states'), api('donations')]);
+function stateDiagramSvg(states, don) {
   const count = {}; don.forEach(d => count[d.status] = (count[d.status] || 0) + 1);
   const edges = [];
   states.forEach(st => Object.entries(st.transitions).forEach(([a, r]) => { if (r.to) edges.push([st.state, r.to, a]); }));
-  const svg = `<svg viewBox="0 0 860 240" class="sm" role="img" aria-label="How a donation moves"><defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+  return `<svg viewBox="0 0 860 240" class="sm" role="img" aria-label="How a donation moves"><defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
     ${edges.map(([f, t, a]) => { const k = f + '>' + t; return EDGE[k] ? `<path d="${EDGE[k]}" class="edge" marker-end="url(#ar)"/><text x="${EDGE_LABEL[k][0]}" y="${EDGE_LABEL[k][1]}" class="elabel">${STEP[a].toLowerCase()}</text>` : ''; }).join('')}
     ${states.map(st => { const [x, y] = NODE[st.state]; const final = !Object.values(st.transitions).some(r => r.to);
       return `<g class="node n-${st.state} ${final ? 'final' : ''}"><rect x="${x}" y="${y}" width="130" height="48" rx="14"/><text x="${x + 65}" y="${y + 22}" class="nt">${st.state.replace('_', ' ').toLowerCase()}</text><text x="${x + 65}" y="${y + 38}" class="ns">${count[st.state] || 0} donation${(count[st.state] || 0) === 1 ? '' : 's'}</text></g>`; }).join('')}</svg>`;
-  main.innerHTML = head('Donation progress', 'How donations move from available to delivered.') +
-    `<div class="panel"><h3>Life of a donation</h3>${svg}</div><div id="sr"></div>
-    <div class="panel tw"><h3>Move a donation</h3>${don.length ? `<table><tr><th>#</th><th>Donation</th><th>Status</th><th>Next step</th></tr>${don.slice().reverse().map(d => `<tr><td>${d.id}</td><td><b>${esc(d.description)}</b></td><td>${tag(d.status)}</td>
-      <td><div class="inline" style="gap:6px">${Object.entries(STEP).map(([v, l]) => `<button class="btn btn-ghost btn-sm" data-do="${v}" data-id="${d.id}">${l}</button>`).join('')}</div></td></tr>`).join('')}</table>` : empty('🚦', 'No donations yet.')}</div>`;
-  main.querySelectorAll('[data-do]').forEach(b => b.onclick = async () => {
-    try {
-      const d = await api(`donations/${b.dataset.id}/transition`, 'POST', { action: b.dataset.do });
-      toast(`#${d.id} is now ${d.status.replace('_', ' ').toLowerCase()}`); again();
-    } catch (er) {
-      $('#sr').innerHTML = `<div class="result bad" style="margin-bottom:18px">#${b.dataset.id}: ${esc(er.message)}</div>`;
-    }
-  });
 }
 
-/* ================================================================ ADMIN: edit history with undo  */
+/* ================================================================ ADMIN: edit & undo  */
 async function commandView(main) {
   const [c, users, don] = await Promise.all([
     api('commands'),
@@ -346,10 +331,10 @@ async function commandView(main) {
   ]);
   const donors = users.filter(u => u.role === 'DONOR');
   const tomorrow = new Date(Date.now() + 864e5).toISOString().slice(0, 10);
-  main.innerHTML = head('Edit history', 'Add, change or delete donations here, and undo the last change if needed.') +
+  main.innerHTML = head('Edit & undo', 'Add donations, change status or delete records, and undo the last change if needed.') +
     `<div class="row3">
       <div class="panel"><h3>Add</h3>${donors.length ? `<form id="c1"><div class="field"><label>Donor</label><select name="donorId">${opts(donors, userOpt)}</select></div>
-        <div class="field"><label>Donation kind</label><select name="kind" required><option value="FOOD">Food</option><option value="GOODS">Goods</option><option value="CASH">Cash</option></select></div>
+        <div class="field"><label>Donation kind</label><select name="type" required><option value="FOOD">Food</option><option value="GOODS">Goods</option><option value="CASH">Cash</option></select></div>
         <div class="field"><label>Description</label><input name="description" required></div>
         <div class="row"><div class="field"><label>Qty</label><input name="quantity" type="number" min="0.1" step="any" required></div><div class="field"><label>Unit</label><input name="unit" required></div></div>
         <div class="field"><label>Expiry</label><input name="expiryDate" type="date" value="${tomorrow}" required></div><button class="btn btn-accent">Add donation</button></form>` : '<p class="hint">Register a donor first.</p>'}</div>
@@ -365,21 +350,21 @@ async function commandView(main) {
   $('#un').onclick = guard(async () => { const r = await api('commands/undo', 'POST'); toast(r.undone ? 'Undone: ' + r.label : 'Nothing to undo', !r.undone); again(); });
 }
 
-/* ================================================================ ADMIN: activity feed  */
+/* ================================================================ ADMIN: live activity feed  */
 async function observerView(main) {
   const a = await api('activity');
   const T = { CREATED: 'AVAILABLE', UPDATED: 'PICKED_UP', STATUS_CHANGED: 'CLAIMED', REMOVED: 'EXPIRED' };
-  main.innerHTML = head('Activity', 'Everything that happens to donations, as it happens.') +
+  main.innerHTML = head('Live activity', 'Everything that happens to donations, as it happens.') +
     `<div class="panel"><h3>Live feed <small class="muted">· refreshes every 3 s</small></h3><div class="list" id="feed">${a.events.length ? a.events.map(e => `<div class="item"><div><span class="tag t-${T[e.type]}">${e.type.replace('_', ' ').toLowerCase()}</span> &nbsp;<b>#${e.donationId}</b> ${esc(e.description)}<small>${e.previousStatus ? esc(e.previousStatus.replace('_', ' ').toLowerCase()) + ' → ' : ''}${esc(e.status.replace('_', ' ').toLowerCase())} · ${esc(e.at.replace('T', ' ').slice(0, 19))}</small></div></div>`).join('') : empty('📡', 'Nothing yet since the server started. Create or change a donation and it will appear here.')}</div></div>`;
   clearInterval(window.feedTimer);   // only ever one refresh timer
   window.feedTimer = setInterval(() => { if (S.tab !== 'observer') return clearInterval(window.feedTimer); again(); }, 3000);
 }
 
-/* ================================================================ ADMIN: access log + impact report  */
+/* ================================================================ ADMIN: impact & access  */
 async function proxyView(main) {
   const [log, v] = await Promise.all([api('proxy/log'), api('proxy/report')]);
   const logHtml = l => l.length ? l.map(x => `<div class="logline ${x.includes(' DENIED') ? 'denied' : 'allowed'}">${esc(x.replace('T', ' ').replace(/\.\d+/, ''))}</div>`).join('') : '<p class="hint">Nothing yet.</p>';
-  main.innerHTML = head('Access & impact report', 'Who tried admin actions, and a summary of the whole platform.') +
+  main.innerHTML = head('Impact & access', 'Who tried admin actions, and a summary of the whole platform.') +
     `<div class="panel"><div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px"><h3 style="margin:0">Impact report</h3>
       <div class="inline" style="flex:none"><span class="tag ${v.loaded ? 't-AVAILABLE' : 't-CLAIMED'}">${v.loaded ? 'ready' : 'not generated yet'}</span><button class="btn btn-primary btn-sm" data-vp="generate">${v.loaded ? 'View report' : 'Generate report'}</button><button class="btn btn-ghost btn-sm" data-vp="refresh" ${v.loaded ? '' : 'disabled'}>Refresh data</button></div></div>
       <div id="vr"><p class="muted">The report counts donations, users, requests and assignments. It is only calculated when you ask for it.</p></div></div>
@@ -444,25 +429,24 @@ async function facadeView(main) {
   };
 }
 
-/* ================================================================ ADMIN: features on/off, volunteers, distributions  */
+/* ================================================================ ADMIN: modules, volunteers, distributions  */
 async function modulesView(main) {
   const [s, vols, dist, users] = await Promise.all([api('system'), api('volunteers'), api('distributions'), api('users')]);
   const volunteers = users.filter(u => u.role === 'VOLUNTEER');
   const MI = { Payments: '💳', Events: '📅', Volunteers: '🚲', Beneficiaries: '🤲' };
-  main.innerHTML = head('Features', 'Switch parts of the platform on or off, and see volunteers and distributions.') +
-    `<div class="mini">${s.modules.map(m => `<div class="stat"><div style="display:flex;justify-content:space-between;align-items:center"><b>${MI[m.name] || '🧱'} ${m.name}</b><label class="switch"><input type="checkbox" data-mod="${m.name.toLowerCase()}" ${m.enabled ? 'checked' : ''}><i></i></label></div><div class="l">${m.enabled ? 'on' : 'switched off'}</div></div>`).join('')}</div>
+  main.innerHTML = head('Modules & teams', 'Active platform modules, volunteers and distributions.') +
+    `<div class="mini">${s.modules.map(m => `<div class="stat"><div style="display:flex;justify-content:space-between;align-items:center"><b>${MI[m.name] || '🧱'} ${m.name}</b><span class="tag t-AVAILABLE">active</span></div><div class="l">Core module enabled</div></div>`).join('')}</div>
     <div class="row"><div class="panel tw"><h3>Volunteers</h3>${vols.volunteers.length ? `<table><tr><th>Name</th><th>Skills</th><th>Tasks</th><th>Hours</th></tr>${vols.volunteers.map(v => `<tr><td><b>${esc(v.name)}</b></td><td>${v.skills.map(esc).join(', ') || '—'}</td><td>${v.tasks}</td><td>${fmt(v.totalHours)}</td></tr>`).join('')}</table>` : empty('🚲', 'No volunteers yet.')}
       ${volunteers.length ? `<h3 style="margin-top:20px">Assign a task</h3><form id="vt"><div class="row"><div class="field"><label>Volunteer</label><select name="volunteerId">${opts(volunteers, userOpt)}</select></div><div class="field"><label>Hours</label><input name="hours" type="number" min="0.5" step="any" required></div></div>
       <div class="field"><label>Description</label><input name="description" required></div><div class="field"><label>Required skills (comma separated)</label><input name="requiredSkills" placeholder="driving, lifting"></div><button class="btn btn-accent">Assign</button></form><p class="hint" style="text-align:left">The volunteer must have every skill the task asks for.</p>` : ''}</div>
     <div class="panel tw"><h3>Distributions to beneficiaries</h3>${dist.distributions.length ? `<table><tr><th>#</th><th>Beneficiary</th><th>Donation</th><th>Quantity</th><th>Date</th></tr>${dist.distributions.map(d => `<tr><td>${d.id}</td><td><b>${esc(d.beneficiary)}</b></td><td>#${d.donationId}</td><td>${fmt(d.quantity)}</td><td>${d.date}</td></tr>`).join('')}</table>` : empty('📦', 'Nothing handed out yet. Use “Quick actions”.')}</div></div>`;
-  main.querySelectorAll('[data-mod]').forEach(c => c.onchange = guard(async () => { await api('modules/' + c.dataset.mod, 'PUT', { enabled: c.checked }); toast(`${c.dataset.mod} ${c.checked ? 'switched on' : 'switched off'}`); again(); }));
   const vt = $('#vt'); if (vt) vt.onsubmit = guard(async e => { e.preventDefault(); await api('volunteer/tasks', 'POST', Object.fromEntries(new FormData(e.target))); toast('Task assigned'); again(); });
 }
 
 /* ================================================================ register */
 Object.assign(VIEWS, {
-  payments: paymentsView, adapter: paymentsView, docs: docsView, decorator: docsView, events: eventsView,
-  hours: hoursView, impact: impactView, tasks: tasksView, factory: factoryView,
-  state: stateView, command: commandView, observer: observerView, proxy: proxyView,
+  payments: paymentsView, adapter: paymentsView, docs: docsView, events: eventsView,
+  hours: hoursView, impact: impactView, tasks: tasksView,
+  command: commandView, observer: observerView, proxy: proxyView,
   template: templateView, facade: facadeView, modules: modulesView
 });

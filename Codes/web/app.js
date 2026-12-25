@@ -151,14 +151,16 @@ const MENUS = {
   BENEFICIARY: [['browse', '🥗', 'Available food'], ['requests', '📝', 'My requests'], ['impact', '📈', 'My impact'], ['events', '📅', 'Events'], ['notes', '🔔', 'Notifications']],
   ADMIN: [['overview', '📊', 'Overview'], ['donations', '📦', 'Donations'], ['users', '👥', 'Users'], ['allrequests', '📝', 'Food requests'], ['notes', '🔔', 'Notifications'],
     ['-', 'Manage'],
-    ['factory', '➕', 'Add donation'], ['state', '🚦', 'Donation progress'], ['adapter', '💳', 'Payments'], ['decorator', '🧾', 'Documents'], ['template', '📑', 'Reports'],
-    ['events', '📅', 'Events'], ['facade', '⚡', 'Quick actions'], ['observer', '📡', 'Activity'], ['command', '↩️', 'Edit history'],
-    ['proxy', '🛡️', 'Access & impact report'],['modules', '🧱', 'Features']]
+    ['adapter', '💳', 'Payments'], ['template', '📑', 'Reports'],
+    ['events', '📅', 'Events'], ['facade', '⚡', 'Quick actions'], ['observer', '📡', 'Live activity'], ['command', '↩️', 'Edit & undo'],
+    ['proxy', '🛡️', 'Impact & access'], ['modules', '🧱', 'Modules & teams']]
 };
 
 function dashboard() {
   const u = S.user, menu = MENUS[u.role];
-  S.tab = S.tab || menu[0][0];
+  const validTabs = new Set(menu.filter(([k]) => k !== '-').map(([k]) => k));
+  if (u.role !== 'ADMIN') validTabs.add('profile');
+  if (!S.tab || !validTabs.has(S.tab)) S.tab = menu[0][0];
   root.innerHTML = `
   <nav class="nav scrolled"><a class="brand" id="home"><span class="logo">${LOGO}</span>Food Rescue</a>
     <div class="nav-actions"><button class="btn btn-ghost btn-sm" id="out">Log out</button></div></nav>
@@ -166,7 +168,7 @@ function dashboard() {
     <aside class="side">
       <div class="me"><div class="avatar">${esc(u.name[0].toUpperCase())}</div><div><b>${esc(u.name)}</b><small>${ICON[u.role]} ${LABEL[u.role]}</small></div></div>
       <div class="menu">${menu.map(([k, i, l]) => k === '-' ? `<div class="sp"></div><div class="mh">${i}</div>` : `<button data-t="${k}" class="${k === S.tab ? 'on' : ''}"><span>${i}</span>${l}</button>`).join('')}
-        <div class="sp"></div><button data-t="profile" class="${S.tab === 'profile' ? 'on' : ''}"><span>⚙️</span>Profile</button></div>
+        ${u.role === 'ADMIN' ? '' : `<div class="sp"></div><button data-t="profile" class="${S.tab === 'profile' ? 'on' : ''}"><span>⚙️</span>Profile</button>`}</div>
     </aside>
     <main id="main"></main>
   </div>`;
@@ -175,7 +177,7 @@ function dashboard() {
   root.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { S.tab = b.dataset.t; dashboard(); });
   const main = $('#main');
   main.innerHTML = '<div class="cards"><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div></div>';
-  (VIEWS[S.tab] || VIEWS.profile)(main).catch(e => { main.innerHTML = `<div class="empty"><div class="big">😕</div>${esc(e.message)}</div>`; });
+  (VIEWS[S.tab] || VIEWS[menu[0][0]])(main).catch(e => { main.innerHTML = `<div class="empty"><div class="big">😕</div>${esc(e.message)}</div>`; });
 }
 
 const head = (t, p, action = '') => `<div class="head"><div><h1>${t}</h1><p>${p}</p></div>${action}</div>`;
@@ -228,9 +230,9 @@ const VIEWS = {
        <div class="stat"><div class="n">${l.filter(d => d.status === 'AVAILABLE').length}</div><div class="l">Waiting for pickup</div></div>
        <div class="stat"><div class="n">${l.filter(d => d.status === 'PICKED_UP').length}</div><div class="l">Delivered</div></div>
        <div class="stat"><div class="n">${Math.round(total)}</div><div class="l">Total units shared</div></div></div>` +
-      (l.length ? `<div class="cards">${l.slice().reverse().map((d, i) => donationCard(d, `<button class="btn btn-ghost btn-sm" data-receipt="${d.id}">🧾 Receipt</button>${d.type === 'CASH' && !paidDonationIds.has(d.id)
-                                                                                                                                                                           ? `<button class="btn btn-accent btn-sm" data-pay="${d.id}">💳 Pay</button>`
-                                                                                                                                                                           : ''}`, i)).join('')}</div>` : empty('🍲', 'No donations yet. Your first one takes under a minute.'));
+      (l.length ? `<div class="cards">${l.slice().reverse().map((d, i) => donationCard(d, `<button class="btn btn-ghost btn-sm" data-receipt="${d.id}">🧾 Receipt</button>${d.type === 'CASH'
+        ? (paidDonationIds.has(d.id) ? `<span class="tag t-PAID">PAID</span>` : `<button class="btn btn-accent btn-sm" data-pay="${d.id}">💳 Pay</button>`)
+        : ''}`, i)).join('')}</div>` : empty('🍲', 'No donations yet. Your first one takes under a minute.'));
     $('#new').onclick = donationModal;
     main.querySelectorAll('[data-receipt]').forEach(b => b.onclick = guard(() => receiptModal(b.dataset.receipt)));
     main.querySelectorAll('[data-pay]').forEach(b => b.onclick = () => payModal(+b.dataset.pay));
@@ -281,13 +283,14 @@ const VIEWS = {
     requestAnimationFrame(() => main.querySelectorAll('[data-w]').forEach(b => b.style.width = b.dataset.w + '%'));
   },
   async donations(main) {
-    const l = await api('donations');
-    main.innerHTML = head('All donations', 'Change a status or remove a record.') +
+    const [l, st] = await Promise.all([api('donations'), api('states')]);
+    main.innerHTML = head('Donations', 'Track donation progress, change a status or remove a record.') +
+      `<div class="panel"><h3>Life of a donation</h3>${stateDiagramSvg(st.states, l)}</div>` +
       (l.length ? `<div class="panel tw"><table><tr><th>#</th><th>Item</th><th>Qty</th><th>Expires</th><th>Status</th><th></th></tr>${l.slice().reverse().map(d => `<tr>
         <td>${d.id}</td><td><b>${esc(d.description)}</b><br><small style="color:var(--muted)">${esc(d.type)} · donor ${d.donorId}</small></td><td>${d.quantity} ${esc(d.unit)}</td><td>${d.expiryDate}</td>
         <td><select data-st="${d.id}" class="inline" style="padding:8px 12px;border-radius:12px;border:1.5px solid var(--line);background:var(--cream)">${['AVAILABLE', 'CLAIMED', 'PICKED_UP', 'DELIVERED', 'EXPIRED'].map(s => `<option ${s === d.status ? 'selected' : ''}>${s}</option>`).join('')}</select></td>
         <td><button class="btn btn-danger btn-sm" data-del="${d.id}">Delete</button></td></tr>`).join('')}</table></div>` : empty('📦', 'No donations yet.'));
-    main.querySelectorAll('[data-st]').forEach(s => s.onchange = guard(async () => { await api('donations/' + s.dataset.st, 'PUT', { status: s.value }); toast('Status updated'); }));
+    main.querySelectorAll('[data-st]').forEach(s => s.onchange = guard(async () => { await api('donations/' + s.dataset.st, 'PUT', { status: s.value }); toast('Status updated'); again(); }));
     main.querySelectorAll('[data-del]').forEach(b => b.onclick = guard(async () => { if (!confirm('Delete donation #' + b.dataset.del + '?')) return; await api('donations/' + b.dataset.del, 'DELETE'); toast('Deleted'); dashboard(); }));
   },
   async users(main) {
