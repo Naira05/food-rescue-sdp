@@ -4,9 +4,12 @@ import MVC.database.VolunteerTaskRepository;
 import MVC.user.Volunteer;
 import SingletonDP.SystemConfig;
 
+import java.time.LocalDate;
 import java.util.List;
 
 public class VolunteerManager implements CoreModule {
+
+    private static final int MAX_HOURS_PER_DAY = 24;
 
     private final VolunteerTaskRepository tasks;
     private boolean enabled;
@@ -62,6 +65,9 @@ public class VolunteerManager implements CoreModule {
         }
         if (hours <= 0) {
             throw new IllegalArgumentException("Hours must be more than 0");
+        }
+        if (!(tasks.hoursLoggedOn(v.getUserID(), LocalDate.now()) + hours <= MAX_HOURS_PER_DAY)) {
+            throw new IllegalArgumentException("You can log at most " + MAX_HOURS_PER_DAY + " hours per day");
         }
         tasks.logHours(v.getUserID(), hours);
     }

@@ -129,6 +129,10 @@ public class DonationController {
             }
         }
 
+        if (description == null && quantity == null) {
+            return donation; // the lifecycle has already saved the new status
+        }
+
         if (description != null) {
             donation.setDescription(description.trim());
         }
@@ -144,6 +148,20 @@ public class DonationController {
         DonationLifecycle lifecycle = lifecycleFor(donationId);
         lifecycle.claim();
         return lifecycle.getDonation();
+    }
+
+    /** Remembers who claimed a donation. */
+    public void recordClaim(int donationId, int userId) {
+        model.saveClaimer(donationId, userId);
+    }
+
+    /** True when this user claimed the donation, or when no claimer was recorded. */
+    public boolean mayHandle(int donationId, int userId) {
+        return model.findClaimer(donationId).map(id -> id == userId).orElse(true);
+    }
+
+    public List<Donation> getDonationsClaimedBy(int userId) {
+        return model.findClaimedBy(userId);
     }
 
     public Donation pickUpDonation(int donationId) {

@@ -119,7 +119,7 @@ public class Server {
             case "GET donations" -> {
                 List<Donation> l = me instanceof Donor ? donations.getDonationsByDonor(me.getUserID())
                         : me instanceof Admin ? adminServiceFor(me).listDonations()
-                          : donations.getAvailableDonations();
+                          : PatternRoutes.pickups();   // food and goods only: cash is paid online
                 send(ex, 200, donationList(l));
             }
             case "POST donations" -> PatternRoutes.createDonation(ex, me);   // Factory Method through the Facade
@@ -133,9 +133,7 @@ public class Server {
             case "POST claim" -> {
                 need(me instanceof Volunteer || me instanceof Beneficiary, "Only volunteers or beneficiaries can claim");
                 int id = Integer.parseInt(s[1]);
-                Donation d = me instanceof Volunteer v ? PatternRoutes.facade.claimDonation(id, v)   // State + task, via the Facade
-                        : donations.claimDonation(id);
-                send(ex, 200, donation(d));
+                send(ex, 200, donation(PatternRoutes.claim(me, id)));   // State + task, via the Facade
             }
             case "PUT donation" -> {
                 int id = Integer.parseInt(s[1]);
@@ -144,6 +142,7 @@ public class Server {
                     send(ex, 200, donation(adminServiceFor(me).updateDonationStatus(id, st)));
                 } else {
                     need(me instanceof Volunteer && (st == Donation.Status.PICKED_UP || st == Donation.Status.DELIVERED), "Not allowed");
+                    need(donations.mayHandle(id, me.getUserID()), "Someone else claimed this donation");
                     send(ex, 200, donation(donations.updateDonation(id, null, null, st)));
                 }
             }
@@ -237,8 +236,8 @@ public class Server {
 
     static void stats(HttpExchange ex) throws IOException {
         List<Donation> all = donations.getDonations();
-        long available = all.stream().filter(d -> d.getSt() == Donation.Status.AVAILABLE).count();
-        long delivered = all.stream().filter(d -> d.getSt() == Donation.Status.PICKED_UP || d.getSt() == Donation.Status.DELIVERED).count();
+        long available = all.stream().filter(d -> !PatternRoutes.isCash(d) && d.getSt() == Donation.Status.AVAILABLE).count();
+        long delivered = all.stream().filter(d -> d.getSt() == Donation.Status.DELIVERED).count();
         send(ex, 200, "{\"donations\":" + all.size() + ",\"available\":" + available
                 + ",\"delivered\":" + delivered + ",\"members\":" + users.getAllUsers().size() + "}");
     }
@@ -274,8 +273,11 @@ public class Server {
     }
 
     static double num(Map<String, Object> m, String k) {
-        try { return Double.parseDouble(String.valueOf(m.get(k))); }
-        catch (NumberFormatException e) { throw new IllegalArgumentException("Quantity must be a number"); }
+        try {
+            double n = Double.parseDouble(String.valueOf(m.get(k)));
+            if (Double.isFinite(n)) return n;
+        } catch (NumberFormatException ignored) { }
+        throw new IllegalArgumentException("'" + k + "' must be a number");
     }
 
     static LocalDate date(String s) {
@@ -376,7 +378,9 @@ public class Server {
         String t = new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8).trim();
         if (t.isEmpty()) return new HashMap<>();
         int[] i = {0};
-        Object v = readValue(t, i);
+        Object v;
+        try { v = readValue(t, i); }
+        catch (IndexOutOfBoundsException | NumberFormatException e) { throw new IllegalArgumentException("Bad request body"); }
         if (!(v instanceof Map)) throw new IllegalArgumentException("Bad request body");
         @SuppressWarnings("unchecked") Map<String, Object> m = (Map<String, Object>) v;
         return m;

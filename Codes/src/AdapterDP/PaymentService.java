@@ -1,10 +1,12 @@
 package AdapterDP;
 
 import CoreModule.CoreModule;
+import MVC.database.PaymentRepository;
 import MVC.donation.Donation;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -17,6 +19,7 @@ public class PaymentService implements CoreModule {
     private final Map<Integer, PaymentGateway> paidThrough = new HashMap<>();
     private int nextPaymentId = 1;
     private boolean enabled = true;
+    private PaymentRepository repository; // null: payments are kept in memory only
 
     public PaymentService(PaymentGateway gateway) {
         setGateway(gateway);
@@ -70,6 +73,7 @@ public class PaymentService implements CoreModule {
                 amount, gateway.getMethodName(), paid ? Payment.PAID : Payment.FAILED,
                 transactionRef, LocalDateTime.now());
         payments.add(payment);
+        store(payment);
         if (paid) {
             paidThrough.put(payment.getPaymentId(), gateway);
         }
@@ -85,6 +89,7 @@ public class PaymentService implements CoreModule {
         boolean refunded = paidThrough.get(paymentId).refund(payment.getTransactionRef());
         if (refunded) {
             payment.setStatus(Payment.REFUNDED);
+            store(payment);
         }
         return refunded;
     }
@@ -97,6 +102,35 @@ public class PaymentService implements CoreModule {
             }
         }
         return result;
+    }
+
+    /** Loads the saved payments and saves every later change. */
+    public void useRepository(PaymentRepository repository, Collection<PaymentGateway> gateways) {
+        this.repository = repository;
+        for (Payment p : repository.findAll()) {
+            payments.add(p);
+            nextPaymentId = Math.max(nextPaymentId, p.getPaymentId() + 1);
+            for (PaymentGateway g : gateways) {
+                if (g.getMethodName().equals(p.getMethod())) {
+                    paidThrough.put(p.getPaymentId(), g);
+                }
+            }
+        }
+    }
+
+    public boolean isPaid(int donationId) {
+        for (Payment p : payments) {
+            if (p.getDonationId() == donationId && Payment.PAID.equals(p.getStatus())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void store(Payment payment) {
+        if (repository != null) {
+            repository.save(payment);
+        }
     }
 
     private Payment findPayment(int paymentId) {

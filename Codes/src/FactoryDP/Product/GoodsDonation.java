@@ -67,7 +67,7 @@ public class GoodsDonation implements DonationProcessor {
                 description
         );
 
-        Donation saved = donationModel.saveDonation(donation);
+        Donation saved = save(donationModel, donation);
 
         System.out.println(
                 "Goods donation saved successfully. ID: "

@@ -8,6 +8,7 @@ import CoreModule.VolunteerTask;
 import FacadeDP.FoodRescueFacade;
 import CoreModule.ModuleManager;
 import FactoryDP.Creator.DonationRequest;
+import FactoryDP.Product.*;
 import MVC.controller.DonationController;
 import MVC.controller.UserController;
 import MVC.donation.Donation;
@@ -61,8 +62,10 @@ public class PatternRoutes {
                      CommunicationManager donorC, CommunicationManager adminC) {
         model = m; users = u; donations = d; donorComms = donorC; adminComms = adminC;
         modules = new ModuleManager(model);
+        modules.storePayments();
         facade = new FoodRescueFacade(donations, users, commands, modules);
         model.attach(activityFeed);               // Observer pattern: one more observer for the web
+        model.attach(followerReminders);
     }
 
     // ------------------------------------------------------------------ Observer: live activity feed
@@ -80,6 +83,42 @@ public class PatternRoutes {
             while (feed.size() > 100) feed.removeLast();
         }
     };
+
+    /** Tells everyone who follows a donation when its status changes. */
+    static final DonationObserver followerReminders = event -> {
+        if (event.type() != DonationEvent.Type.STATUS_CHANGED) return;
+        Donation d = event.donation();
+        for (User u : modules.eventFor(d).registeredUsers()) {
+            appComms.sendMessage(u.getEmail(), "Reminder: donation #" + d.getDonationID()
+                    + " (" + d.getDescription() + ") is now " + d.getSt() + ".");
+        }
+    };
+
+    // ------------------------------------------------------------------ claims
+    static boolean isCash(Donation d) { return "CASH".equalsIgnoreCase(d.getType()); }
+
+    /** Donations that can be collected: cash is paid online, so nobody has to pick it up. */
+    static List<Donation> pickups() {
+        return donations.getAvailableDonations().stream().filter(d -> !isCash(d)).toList();
+    }
+
+    static Donation claim(User me, int id) {
+        if (isCash(find(id))) throw new IllegalStateException("Cash donations are paid online and cannot be claimed");
+        Donation d = me instanceof Volunteer v ? facade.claimDonation(id, v) : donations.claimDonation(id);
+        if (!(me instanceof Admin)) donations.recordClaim(id, me.getUserID());
+        return d;
+    }
+
+    /** The beneficiary collected the food they claimed: deliver it and record it as received. */
+    static void receive(User me, int id) throws IOException {
+        Server.need(me instanceof Beneficiary && donations.getDonationsClaimedBy(me.getUserID()).stream()
+                .anyMatch(d -> d.getDonationID() == id), "You did not claim this donation");
+        handOut((Beneficiary) me, find(id), null);
+    }
+
+    static void claimed(User me) throws IOException {
+        send(raw(Server.donationList(donations.getDonationsClaimedBy(me.getUserID()))));
+    }
 
     // ------------------------------------------------------------------ Protection Proxy: audit log
     static final List<AdminProtectionProxy> proxies = new ArrayList<>();
@@ -153,6 +192,8 @@ public class PatternRoutes {
             case "POST donations/#/follow" -> follow(me, id);
             case "GET donations/#/followers" -> send(followers(id));
             case "POST donations/#/remind" -> remind(me, id);
+            case "POST donations/#/receive" -> receive(me, id);
+            case "GET claims" -> claimed(me);
             case "GET states" -> send(stateTable());
 
             // ---- Adapter: payments
@@ -248,7 +289,8 @@ public class PatternRoutes {
     static void tax(User me) throws IOException {
         Server.need(me instanceof Donor, "Donors only");
         Donor d = (Donor) me;
-        List<Donation> mine = donations.getDonationsByDonor(d.getUserID());
+        List<Donation> mine = donations.getDonationsByDonor(d.getUserID()).stream()
+                .filter(x -> modules.payments().isPaid(x.getDonationID())).toList();   // only money that was really paid
         double cash = 0;
         for (Donation x : mine) if ("CASH".equalsIgnoreCase(x.getType())) cash += x.getQuantity();
         send(obj("cashTotal", cash, "rate", SystemConfig.getInstance().getTaxDeductionRate(),
@@ -260,8 +302,7 @@ public class PatternRoutes {
         Donation d = find(id);
         Server.need(me instanceof Admin || d.getDonorID() == me.getUserID(), "This is not your donation");
         double rate = SystemConfig.getInstance().getTaxDeductionRate();
-        boolean cash = "CASH".equalsIgnoreCase(d.getType());
-        boolean viaFactory = List.of("CASH", "FOOD", "GOODS").contains(d.getType());
+        boolean cash = isCash(d) && modules.payments().isPaid(id);
         send(obj("receipt", raw(Server.receipt(d)),
                 "taxDocument", obj("documentType", "Donation Record", "donationId", d.getDonationID(),
                         "donorId", d.getDonorID(), "donationType", d.getType(), "quantity", d.getQuantity(),
@@ -269,7 +310,7 @@ public class PatternRoutes {
                         "status", d.getSt().name(), "deductible", cash ? d.getQuantity() * rate : 0.0, "rate", rate),
                 // same order DonationController builds them in
                 "chain", List.of("BasicDonationOperation", "ReceiptDecorator", "TaxDocumentDecorator"),
-                "decorated", !viaFactory));
+                "decorated", true));
     }
 
     // ================================================================== State
@@ -318,8 +359,11 @@ public class PatternRoutes {
             default -> throw new IllegalArgumentException("Unknown action: " + action);
         };
         Server.need(ok, "Your role cannot do '" + action + "'");
+        if (me instanceof Volunteer && !action.equals("claim")) {
+            Server.need(donations.mayHandle(id, me.getUserID()), "Someone else claimed this donation");
+        }
         Donation d = switch (action) {
-            case "claim" -> me instanceof Volunteer v ? facade.claimDonation(id, v) : donations.claimDonation(id);
+            case "claim" -> claim(me, id);
             case "pickUp" -> donations.pickUpDonation(id);
             case "deliver" -> donations.deliverDonation(id);
             default -> donations.expireDonation(id);
@@ -347,6 +391,7 @@ public class PatternRoutes {
         Server.need(me instanceof Donor, "Only donors can pay");
         Donation d = find(id);
         Server.need(d.getDonorID() == me.getUserID(), "This is not your donation");
+        if (modules.payments().isPaid(id)) throw new IllegalStateException("This donation is already paid");
         Payment p = facade.payForDonation(id, Server.str(b, "method"), Server.str(b, "account"));
         send(201, paymentJson(p));
     }
@@ -384,12 +429,7 @@ public class PatternRoutes {
             case "create" -> {
                 User u = users.findById(intOf(b, "donorId")).orElse(null);
                 Server.need(u instanceof Donor, "Choose an existing donor");
-                String desc = Server.str(b, "description");
-                double qty = Server.num(b, "quantity");
-                if (desc == null || desc.isBlank()) throw new IllegalArgumentException("Description is required");
-                if (qty <= 0) throw new IllegalArgumentException("Quantity must be positive");
-                Donation d = new Donation(0, u.getUserID(), Server.str(b, "type"), qty, Server.str(b, "unit"),
-                        Server.date(Server.str(b, "expiryDate")), LocalDate.now(), Donation.Status.AVAILABLE, desc.trim());
+                Donation d = checkedDonation(u.getUserID(), b);
                 commands.execute(new CreateDonationCommand(model, d));
                 commandObjects.put(d.getDonationID(), d);
                 commandLabels.add("Added donation #" + d.getDonationID() + " (" + d.getDescription() + ")");
@@ -397,6 +437,7 @@ public class PatternRoutes {
             case "status" -> {
                 Donation d = commandTarget(intOf(b, "donationId"));
                 Donation.Status to = Donation.Status.of(Server.str(b, "status"));
+                requireAllowed(d.getSt(), to);
                 String label = "Changed #" + d.getDonationID() + " from " + d.getSt().name().replace('_', ' ').toLowerCase() + " to " + to.name().replace('_', ' ').toLowerCase();
                 commands.execute(new UpdateStatusCommand(model, d, to));
                 commandLabels.add(label);
@@ -409,6 +450,36 @@ public class PatternRoutes {
             default -> throw new IllegalArgumentException("Unknown command: " + action);
         }
         send(commandState());
+    }
+
+    /** Uses the checks of the donation products (Factory Method) without saving anything yet. */
+    static Donation checkedDonation(int donorId, Map<String, Object> b) {
+        String type = String.valueOf(Server.str(b, "type")).toUpperCase(), unit = Server.str(b, "unit"), desc = Server.str(b, "description");
+        String expiry = Server.str(b, "expiryDate");
+        double qty = Server.num(b, "quantity");
+        LocalDate until = type.equals("FOOD") ? Server.date(expiry) : DonationProcessor.NO_EXPIRY;
+        switch (type) {
+            case "CASH" -> new CashDonation(model, donorId, qty, unit, desc);
+            case "FOOD" -> new FoodDonation(model, donorId, qty, unit, desc, until);
+            case "GOODS" -> new GoodsDonation(model, donorId, qty, unit, desc);
+            default -> throw new IllegalArgumentException("Donation type must be CASH, FOOD or GOODS");
+        }
+        String u = unit == null || unit.isBlank() ? "pcs" : unit.trim();
+        return new Donation(0, donorId, type, qty, type.equals("CASH") ? u.toUpperCase() : u, until,
+                LocalDate.now(), Donation.Status.AVAILABLE, desc.trim());
+    }
+
+    /** Asks the State classes whether a donation may move from one status to the other. */
+    static void requireAllowed(Donation.Status from, Donation.Status to) {
+        DonationState state = stateOf(from);
+        Donation.Status reached = switch (to.name()) {
+            case "CLAIMED" -> state.claim(null);
+            case "PICKED_UP" -> state.pickUp(null);
+            case "DELIVERED" -> state.deliver(null);
+            case "EXPIRED" -> state.expire(null);
+            default -> null;
+        };
+        if (reached != to) throw new IllegalStateException("Cannot move a donation back to " + to);
     }
 
     static void commandUndo(User me) throws IOException {
@@ -610,13 +681,30 @@ public class PatternRoutes {
         Donation d = find(id);
         User u = users.findById(intOf(b, "beneficiaryId")).orElse(null);
         Server.need(u instanceof Beneficiary, "Choose an existing beneficiary");
+        if (me instanceof Volunteer) Server.need(donations.mayHandle(id, me.getUserID()), "Someone else claimed this donation");
         String q = Server.str(b, "quantity");
-        double qty = q == null || q.isBlank() ? d.getQuantity() : Server.num(b, "quantity");
-        if (qty > d.getQuantity()) throw new IllegalArgumentException("Cannot hand out more than the donation holds (" + d.getQuantity() + ")");
-        if (!modules.beneficiaries().isEnabled()) throw new IllegalStateException("Beneficiaries module is disabled");
-        Donation delivered = facade.distributeFood(d, (Beneficiary) u);     // picks up if needed, then delivers (State)
+        handOut((Beneficiary) u, d, q == null || q.isBlank() ? null : Server.num(b, "quantity"));
+    }
+
+    /** Hands out part of a donation, or everything that is left (quantity null). It is delivered once nothing is left. */
+    static void handOut(Beneficiary to, Donation d, Double quantity) throws IOException {
+        int id = d.getDonationID();
+        if (isCash(d)) throw new IllegalStateException("Cash donations cannot be handed out");
+        double left = d.getQuantity() - modules.beneficiaries().getHandedOut(id);
+        double qty = quantity == null ? left : quantity;
+        if (d.getSt() != Donation.Status.CLAIMED && d.getSt() != Donation.Status.PICKED_UP) {
+            throw new IllegalStateException("Only a claimed or picked up donation can be handed out");
+        }
+        if (qty <= 0) throw new IllegalArgumentException("Quantity must be positive");
+        if (qty > left + 1e-9) throw new IllegalArgumentException("Cannot hand out more than what is left (" + js(left) + " " + d.getUnit() + ")");
+        Donation delivered;
+        if (left - qty > 1e-9) {
+            delivered = d.getSt() == Donation.Status.CLAIMED ? donations.pickUpDonation(id) : d;   // the rest stays available to hand out
+        } else {
+            delivered = facade.distributeFood(d, to);     // picks up if needed, then delivers (State)
+        }
         ResourceDistribution rd = modules.beneficiaries()
-                .recordDistribution(new ResourceDistribution(u.getUserID(), id, qty, LocalDate.now()));
+                .recordDistribution(new ResourceDistribution(to.getUserID(), id, qty, LocalDate.now()));
         send(obj("donation", raw(Server.donation(delivered)), "distributionId", rd.getDistributionId()));
     }
 

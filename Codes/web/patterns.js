@@ -64,7 +64,7 @@ function donationFields(kind) {
           <label>Unit (optional)</label>
           <input name="unit" placeholder="pcs">
         </div>
-      </div>` + expiry;
+      </div>`;
   }
 
   return desc + `
@@ -256,7 +256,7 @@ async function hoursView(main) {
   const v = await api('volunteer');
   main.innerHTML = head('Hours & certificate', 'Tasks given to you, the hours you logged and your certificate.') +
     `<div class="mini"><div class="stat"><div class="n">${fmt(v.totalHours)}</div><div class="l">Hours logged</div></div><div class="stat"><div class="n">${v.tasks.length}</div><div class="l">Tasks</div></div><div class="stat"><div class="n">${v.skills.length}</div><div class="l">Skills</div></div></div>
-    <div class="row"><div class="panel"><h3>Log hours</h3><form class="inline" id="hf"><input name="hours" type="number" min="0.1" step="any" placeholder="Hours, e.g. 2.5" required><button class="btn btn-accent">Log</button></form>
+    <div class="row"><div class="panel"><h3>Log hours</h3><form class="inline" id="hf"><input name="hours" type="number" min="0.1" max="24" step="any" placeholder="Hours, e.g. 2.5" required><button class="btn btn-accent">Log</button></form>
       <h3 style="margin-top:22px">Your tasks</h3>${v.tasks.length ? `<div class="list">${v.tasks.map(t => `<div class="item"><div><b>${esc(t.description)}</b><small>${t.hours}h${t.requiredSkills ? ' · needs ' + esc(t.requiredSkills) : ''}</small></div></div>`).join('')}</div>` : '<p class="hint" style="text-align:left">No tasks yet. The admin can assign you one that matches your skills.</p>'}</div>
     <div class="panel" id="certificatePanel">
       <h3>Certificate</h3>
@@ -337,10 +337,10 @@ async function commandView(main) {
         <div class="field"><label>Donation kind</label><select name="type" required><option value="FOOD">Food</option><option value="GOODS">Goods</option><option value="CASH">Cash</option></select></div>
         <div class="field"><label>Description</label><input name="description" required></div>
         <div class="row"><div class="field"><label>Qty</label><input name="quantity" type="number" min="0.1" step="any" required></div><div class="field"><label>Unit</label><input name="unit" required></div></div>
-        <div class="field"><label>Expiry</label><input name="expiryDate" type="date" value="${tomorrow}" required></div><button class="btn btn-accent">Add donation</button></form>` : '<p class="hint">Register a donor first.</p>'}</div>
+        <div class="field"><label>Expiry (food only)</label><input name="expiryDate" type="date" value="${tomorrow}" required></div><button class="btn btn-accent">Add donation</button></form>` : '<p class="hint">Register a donor first.</p>'}</div>
       <div class="panel"><h3>Change status</h3>${don.length ? `<form id="c2"><div class="field"><label>Donation</label><select name="donationId">${opts(don, donOpt)}</select></div>
         <div class="field"><label>New status</label><select name="status">${opts(['AVAILABLE', 'CLAIMED', 'PICKED_UP', 'DELIVERED', 'EXPIRED'], s => `<option value="${s}">${s.replace('_', ' ').toLowerCase()}</option>`)}</select></div><button class="btn btn-accent">Change status</button></form>
-        <p class="hint" style="text-align:left">Sets the status directly, without the usual order of steps.</p>` : '<p class="hint">No donations yet.</p>'}</div>
+        <p class="hint" style="text-align:left">Only the next allowed step is accepted. Undo puts the old status back.</p>` : '<p class="hint">No donations yet.</p>'}</div>
       <div class="panel"><h3>Delete</h3>${don.length ? `<form id="c3"><div class="field"><label>Donation</label><select name="donationId">${opts(don, donOpt)}</select></div><button class="btn btn-danger" style="width:100%">Delete donation</button></form>
         <p class="hint" style="text-align:left">If you undo a delete, the donation comes back with a new number.</p>` : '<p class="hint">No donations yet.</p>'}</div></div>
     <div class="panel"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><h3 style="margin:0">Recent changes <small class="muted">(newest first)</small></h3><button class="btn btn-primary btn-sm" id="un" ${c.canUndo ? '' : 'disabled'}>↩️ Undo last change</button></div>
@@ -419,7 +419,7 @@ async function facadeView(main) {
   main.innerHTML = head('Quick actions', 'Common jobs in one place.') +
     `<div class="row2">
       <div class="panel"><h3>Give a volunteer an Assignment</h3>${vols.length ? `<form id="f1"><div class="field"><label>Volunteer</label><select name="volunteerId">${opts(vols, userOpt)}</select></div><div class="field"><label>Assignment</label><input name="task" placeholder="Deliver supplies to the kitchen" required></div><button class="btn btn-accent">Give Assignment</button></form>` : '<p class="hint">No volunteers yet.</p>'}</div>
-      <div class="panel"><h3>Hand a donation to a beneficiary</h3>${don.length && bens.length ? `<form id="f2"><div class="field"><label>Donation</label><select name="id">${opts(don, donOpt)}</select></div><div class="field"><label>Beneficiary</label><select name="beneficiaryId">${opts(bens, userOpt)}</select></div><div class="field"><label>Quantity (blank = all)</label><input name="quantity" type="number" min="0.1" step="any"></div><button class="btn btn-accent">Hand out</button></form>` : '<p class="hint">Needs a donation and a beneficiary.</p>'}<div id="r2"></div></div>
+      <div class="panel"><h3>Hand a donation to a beneficiary</h3>${don.length && bens.length ? `<form id="f2"><div class="field"><label>Donation</label><select name="id">${opts(don, donOpt)}</select></div><div class="field"><label>Beneficiary</label><select name="beneficiaryId">${opts(bens, userOpt)}</select></div><div class="field"><label>Quantity (blank = all that is left)</label><input name="quantity" type="number" min="0.1" step="any"></div><button class="btn btn-accent">Hand out</button></form>` : '<p class="hint">Needs a donation and a beneficiary.</p>'}<div id="r2"></div></div>
     <div class="panel"><h3>Recent quick actions and donations made through the app</h3>${f.history.length ? `<div class="list">${f.history.slice().reverse().map(h => `<div class="item"><div>${esc(friendly(h))}</div></div>`).join('')}</div>` : empty('🏛️', 'Nothing yet.')}</div>`;
   const f1 = $('#f1'); if (f1) f1.onsubmit = guard(async e => { e.preventDefault(); await api('facade/assign', 'POST', Object.fromEntries(new FormData(e.target))); toast('Assignment given — the volunteer sees it in My assignments'); again(); });
   const f2 = $('#f2'); if (f2) f2.onsubmit = async e => {

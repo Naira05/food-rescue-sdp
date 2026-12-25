@@ -1,0 +1,4 @@
+# Copy this file to mail.properties and fill it in. mail.properties is never committed.
+# The password is a Gmail "app password": Google account > Security > 2-Step Verification > App passwords.
+mail.sender=your.address@gmail.com
+mail.password=your-app-password

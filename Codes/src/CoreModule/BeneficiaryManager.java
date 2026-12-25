@@ -42,6 +42,11 @@ public class BeneficiaryManager implements CoreModule {
         return distributions.insert(d);
     }
 
+    public double getHandedOut(int donationId) {
+        requireEnabled();
+        return distributions.totalForDonation(donationId);
+    }
+
     /** What the beneficiary says they need, and what they have asked for. */
     public String trackNeeds(Beneficiary b) {
         requireEnabled();

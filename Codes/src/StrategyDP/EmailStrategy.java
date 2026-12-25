@@ -2,15 +2,46 @@ package StrategyDP;
 
 import jakarta.mail.*;
 import jakarta.mail.internet.*;
+import java.io.IOException;
+import java.io.Reader;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
 import java.util.Properties;
 
 public class EmailStrategy implements CommunicationStrategy {
 
-    private static final String SENDER = "sdpproject41@gmail.com";
-    private static final String APP_PASSWORD = "iojhhjjotmdzxjmp";
+    // The account is read from mail.properties (never committed) or from environment variables.
+    private static final Properties CONFIG = loadConfig();
+    private static final String SENDER = setting("mail.sender", "MAIL_SENDER");
+    private static final String APP_PASSWORD = setting("mail.password", "MAIL_PASSWORD").replace(" ", "");
+
+    private static Properties loadConfig() {
+        Properties p = new Properties();
+        // the program may be started from the root folder or from Codes/
+        for (String file : List.of("mail.properties", "../mail.properties")) {
+            Path path = Path.of(file);
+            if (!Files.isRegularFile(path)) continue;
+            try (Reader in = Files.newBufferedReader(path)) {
+                p.load(in);
+                break;
+            } catch (IOException e) {
+                System.err.println("[Email] Could not read " + path + ": " + e.getMessage());
+            }
+        }
+        return p;
+    }
+
+    private static String setting(String key, String env) {
+        String value = System.getenv(env);
+        return (value == null || value.isBlank() ? CONFIG.getProperty(key, "") : value).trim();
+    }
 
     @Override
     public SendResult sendMessage(String recipient, String message) {
+        if (SENDER.isEmpty() || APP_PASSWORD.isEmpty()) {
+            return new SendResult(false, "Email is not set up: copy mail.properties.example to mail.properties and fill it in");
+        }
         Properties props = new Properties();
         props.put("mail.smtp.auth", "true");
         props.put("mail.smtp.starttls.enable", "true");

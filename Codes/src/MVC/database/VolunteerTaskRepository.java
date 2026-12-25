@@ -67,6 +67,19 @@ public class VolunteerTaskRepository {
         }
     }
 
+    public double hoursLoggedOn(int volunteerId, LocalDate day) {
+        String sql = "SELECT COALESCE(SUM(hours), 0) FROM volunteer_hours WHERE volunteer_id = ? AND logged_on = ?";
+        try (PreparedStatement ps = Database.get().prepareStatement(sql)) {
+            ps.setInt(1, volunteerId);
+            ps.setString(2, day.toString());
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? rs.getDouble(1) : 0;
+            }
+        } catch (SQLException ex) {
+            throw new DataAccessException("Could not read hours", ex);
+        }
+    }
+
     public double totalHours(int volunteerId) {
         String sql = "SELECT COALESCE(SUM(hours), 0) FROM volunteer_hours WHERE volunteer_id = ?";
         try (PreparedStatement ps = Database.get().prepareStatement(sql)) {
