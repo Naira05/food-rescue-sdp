@@ -9,7 +9,8 @@ public class BankCardAPI {
 
     private static final long MAX_CHARGE_CENTS = 5_000_000;
 
-    private final Set<String> transactions = new HashSet<>();
+    // references already given back; the provider accepts each one only once
+    private final Set<String> reversed = new HashSet<>();
 
     public String authorizeAndCapture(String cardNumber, long amountInCents) {
         if (cardNumber == null || !cardNumber.replaceAll("[\\s-]", "").matches("\\d{16}")) {
@@ -19,11 +20,10 @@ public class BankCardAPI {
             throw new IllegalStateException("Invalid amount");
         }
         String txId = "BANK-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
-        transactions.add(txId);
         return txId;
     }
 
     public boolean reverseTransaction(String txId) {
-        return transactions.remove(txId);
+        return (txId != null && txId.startsWith("BANK-") && reversed.add(txId));
     }
 }

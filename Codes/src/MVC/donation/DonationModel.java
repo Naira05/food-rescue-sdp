@@ -48,6 +48,19 @@ public class DonationModel implements DonationSubject {
             }
         }
     }
+    // who claimed a donation
+    public void saveClaimer(int donationId, int userId){
+        repository.saveClaimer(donationId, userId);
+    }
+
+    public Optional<Integer> findClaimer(int donationId){
+        return repository.findClaimer(donationId);
+    }
+
+    public List<Donation> findClaimedBy(int userId){
+        return repository.findClaimedBy(userId);
+    }
+
     // donation methods
     public Donation saveDonation(Donation donation) {
         repository.insert(donation);

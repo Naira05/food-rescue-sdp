@@ -13,6 +13,7 @@ import FactoryDP.Creator.GoodsCreator;
 import MVC.donation.Donation;
 import MVC.database.DistributionRepository;
 import MVC.database.EventRepository;
+import MVC.database.PaymentRepository;
 import MVC.database.UserRepository;
 import MVC.database.VolunteerTaskRepository;
 import MVC.donation.DonationModel;
@@ -101,6 +102,11 @@ public class ModuleManager {
 
     public PaymentService payments() {
         return payments;
+    }
+
+    /** Keeps the payments in the database, so they are still there after a restart. */
+    public void storePayments() {
+        payments.useRepository(new PaymentRepository(), gateways.values());
     }
 
     public PaymentGateway gateway(String method) {

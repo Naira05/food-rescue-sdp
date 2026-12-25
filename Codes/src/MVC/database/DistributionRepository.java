@@ -26,6 +26,19 @@ public class DistributionRepository {
         }
     }
 
+    /** How much of a donation was already handed out. */
+    public double totalForDonation(int donationId) {
+        String sql = "SELECT COALESCE(SUM(quantity), 0) FROM distributions WHERE donation_id = ?";
+        try (PreparedStatement ps = Database.get().prepareStatement(sql)) {
+            ps.setInt(1, donationId);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? rs.getDouble(1) : 0;
+            }
+        } catch (SQLException ex) {
+            throw new DataAccessException("Could not read distributions", ex);
+        }
+    }
+
     public List<ResourceDistribution> findByBeneficiary(int beneficiaryId) {
         String sql = "SELECT * FROM distributions WHERE beneficiary_id = ? ORDER BY date, id";
         try (PreparedStatement ps = Database.get().prepareStatement(sql)) {

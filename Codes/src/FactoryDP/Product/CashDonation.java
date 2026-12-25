@@ -72,7 +72,7 @@ public class CashDonation implements DonationProcessor {
                 description
         );
 
-        Donation saved = donationModel.saveDonation(donation);
+        Donation saved = save(donationModel, donation);
 
         System.out.println(
                 "Cash donation saved successfully. ID: "

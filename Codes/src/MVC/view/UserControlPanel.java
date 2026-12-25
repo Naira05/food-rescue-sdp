@@ -92,6 +92,7 @@ public class UserControlPanel extends ControlPanel {
     private void claimPickup(Volunteer volunteer) {
         int id = io.promptInt("Donation id to claim");
         Donation d = donations.claimDonation(id);
+        donations.recordClaim(id, volunteer.getUserID());
 
         String from = users.findById(d.getDonorID())
                 .filter(u -> u instanceof Donor)

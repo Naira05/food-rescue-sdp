@@ -74,6 +74,33 @@ public class DonationRepository {
         }
     }
 
+    public void saveClaimer(int donationId, int userId) {
+        try (PreparedStatement ps = conn().prepareStatement(
+                "INSERT OR REPLACE INTO claims(donation_id, user_id) VALUES (?,?)")) {
+            ps.setInt(1, donationId);
+            ps.setInt(2, userId);
+            ps.executeUpdate();
+        } catch (SQLException e) {
+            throw new DataAccessException("Could not save the claim", e);
+        }
+    }
+
+    public Optional<Integer> findClaimer(int donationId) {
+        try (PreparedStatement ps = conn().prepareStatement("SELECT user_id FROM claims WHERE donation_id = ?")) {
+            ps.setInt(1, donationId);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? Optional.of(rs.getInt(1)) : Optional.empty();
+            }
+        } catch (SQLException e) {
+            throw new DataAccessException("Could not read the claim", e);
+        }
+    }
+
+    public List<Donation> findClaimedBy(int userId) {
+        return query("SELECT d.* FROM donations d JOIN claims c ON c.donation_id = d.id "
+                + "WHERE c.user_id = ? ORDER BY d.id", userId);
+    }
+
     private List<Donation> query(String sql, Object... params) {
         try (PreparedStatement ps = conn().prepareStatement(sql)) {
             for (int i = 0; i < params.length; i++) {

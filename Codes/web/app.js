@@ -8,7 +8,15 @@ const LOGO = `<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2
 const ICON = { DONOR: '🍲', VOLUNTEER: '🚲', BENEFICIARY: '🤲', ADMIN: '🛡️' };
 const LABEL = { DONOR: 'Donor', VOLUNTEER: 'Volunteer', BENEFICIARY: 'Beneficiary', ADMIN: 'Admin' };
 
+const saving = new Set();   // changes still being saved, so a double click does not save twice
 async function api(path, method = 'GET', body) {
+  if (method === 'GET') return request(path, method, body);
+  const key = method + path + JSON.stringify(body);
+  if (saving.has(key)) throw new Error('Still saving, please wait');
+  saving.add(key);
+  try { return await request(path, method, body); } finally { saving.delete(key); }
+}
+async function request(path, method, body) {
   const res = await fetch('/api/' + path, {
     method,
     headers: { 'Content-Type': 'application/json', ...(S.token ? { Authorization: 'Bearer ' + S.token } : {}) },
@@ -227,8 +235,8 @@ const VIEWS = {
     const total = l.reduce((a, d) => a + d.quantity, 0);
     main.innerHTML = head(`Hello, ${esc(S.user.name.split(' ')[0])} 👋`, 'Thank you for feeding your community.', `<button class="btn btn-accent" id="new">＋ New donation</button>`) +
       `<div class="mini"><div class="stat"><div class="n">${l.length}</div><div class="l">Donations</div></div>
-       <div class="stat"><div class="n">${l.filter(d => d.status === 'AVAILABLE').length}</div><div class="l">Waiting for pickup</div></div>
-       <div class="stat"><div class="n">${l.filter(d => d.status === 'PICKED_UP').length}</div><div class="l">Delivered</div></div>
+       <div class="stat"><div class="n">${l.filter(d => d.status === 'AVAILABLE' && d.type !== 'CASH').length}</div><div class="l">Waiting for pickup</div></div>
+       <div class="stat"><div class="n">${l.filter(d => d.status === 'DELIVERED').length}</div><div class="l">Delivered</div></div>
        <div class="stat"><div class="n">${Math.round(total)}</div><div class="l">Total units shared</div></div></div>` +
       (l.length ? `<div class="cards">${l.slice().reverse().map((d, i) => donationCard(d, `<button class="btn btn-ghost btn-sm" data-receipt="${d.id}">🧾 Receipt</button>${d.type === 'CASH'
         ? (paidDonationIds.has(d.id) ? `<span class="tag t-PAID">PAID</span>` : `<button class="btn btn-accent btn-sm" data-pay="${d.id}">💳 Pay</button>`)
@@ -254,8 +262,10 @@ const VIEWS = {
 
   /* ---- beneficiary */
   async browse(main) {
-    const l = await api('donations');
+    const [l, claims] = await Promise.all([api('donations'), api('claims')]);
+    const mine = claims.filter(d => d.status === 'CLAIMED' || d.status === 'PICKED_UP');
     main.innerHTML = head('Available food', 'Claim what your community needs.') +
+      (mine.length ? `<div class="panel"><h3>Claimed by you</h3><div class="list">${mine.map(d => `<div class="item"><div><b>${esc(d.description)}</b><small>#${d.id} · ${d.quantity} ${esc(d.unit)} · ${days(d.expiryDate)}</small></div><button class="btn btn-accent btn-sm" data-receive="${d.id}">I received it</button></div>`).join('')}</div></div>` : '') +
       (l.length ? `<div class="cards">${l.map((d, i) => donationCard(d, `<button class="btn btn-ghost btn-sm" data-follow="${d.id}" title="Get reminders about this donation">🔔 Follow</button><button class="btn btn-primary btn-sm" data-claim="${d.id}">Claim</button>`, i)).join('')}</div>` : empty('🥗', 'Nothing available at the moment.'));
     bindClaim(main);
   },
@@ -308,7 +318,8 @@ const VIEWS = {
 };
 
 function bindClaim(main) {
-  main.querySelectorAll('[data-follow]').forEach(b => b.onclick = guard(async () => { await api(`donations/${b.dataset.follow}/follow`, 'POST'); toast('You will get reminders about #' + b.dataset.follow + ' 🔔'); }));
+  main.querySelectorAll('[data-receive]').forEach(b => b.onclick = guard(async () => { await api(`donations/${b.dataset.receive}/receive`, 'POST'); toast('Enjoy! It is now in My impact 💚'); dashboard(); }));
+  main.querySelectorAll('[data-follow]').forEach(b => b.onclick = guard(async () => { await api(`donations/${b.dataset.follow}/follow`, 'POST'); toast('You will be told when the status changes for #' + b.dataset.follow + ' 🔔'); }));
   main.querySelectorAll('[data-claim]').forEach(b => b.onclick = guard(async () => {
     await api(`donations/${b.dataset.claim}/claim`, 'POST'); toast('Claimed — thank you! 💚'); dashboard();
   }));

@@ -82,7 +82,7 @@ public class FoodDonation implements DonationProcessor {
                 description
         );
 
-        Donation saved = donationModel.saveDonation(donation);
+        Donation saved = save(donationModel, donation);
 
         System.out.println(
                 "Food donation saved successfully. ID: "

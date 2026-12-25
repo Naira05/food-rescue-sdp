@@ -24,7 +24,7 @@ A Java application that connects food donors with volunteers and beneficiaries. 
 
 - Java 17 or newer.
 - The libraries in `lib/` (SQLite driver and Jakarta Mail), already included.
-- No separate database server is required. Data is stored in a local SQLite file, `foodrescue.db`.
+- No separate database server is required. Data is stored in a local SQLite file, `foodrescue.db`, which is created on the first run.
 
 ## Project structure
 
@@ -64,8 +64,9 @@ food-rescue-sdp/
 |   |__ web/                      index.html, style.css, app.js, patterns.js
 |
 |__ lib/                          SQLite driver and Jakarta Mail
+|__ docs/                         project report and class diagram (PDF)
 |__ specs/                        course task specifications
-|__ foodrescue.db                 SQLite database
+|__ mail.properties.example       template for the email settings
 |__ README.md
 ```
 
@@ -106,6 +107,21 @@ Useful options (add before `-cp`):
 | `-Ddb.url=jdbc:sqlite:path/to/file.db` | Use another database file | `foodrescue.db` in the working folder |
 | `-Dweb.dir=Codes/web` | Location of the web pages | `web` |
 
+### Email setup
+
+Emails are sent through Gmail. Without this setup the application still runs, but no email is sent.
+
+1. In the Google account of the sender, turn on 2-Step Verification and create an **app password**.
+2. Copy `mail.properties.example` to `mail.properties` in the root folder and fill in the address and the app password. This file is ignored by Git.
+3. Send a test email:
+
+```
+java -cp "out;lib/*" StrategyDP.EmailDemo someone@example.com
+```
+
+The environment variables `MAIL_SENDER` and `MAIL_PASSWORD` can be used instead of the file.
+By default, the administrator gets emails and donors get in-app messages.
+
 ### Console application and self-test
 
 ```
@@ -120,15 +136,15 @@ pattern, and ends with a summary such as `N checks passed, 0 failed`.
 
 ## What each role can do
 
-- **Donor:** share a donation, view their own donations, edit their profile, receive notifications.
-- **Volunteer:** see available donations, claim a pickup, mark it as picked up, view assignments and certificate.
-- **Beneficiary:** browse available food and send food requests.
-- **Admin:** list and remove users, manage donation types (add, rename, remove), view and update donation records, delete donations, generate reports.
+- **Donor:** share cash, food or goods, pay for cash donations, view their own donations, receipts and tax documents, edit their profile, receive notifications.
+- **Volunteer:** see available donations, claim a pickup, mark it as picked up and delivered, log hours, view assignments and certificate.
+- **Beneficiary:** browse and claim available food, confirm that it was received, send food requests, see what they received.
+- **Admin:** list and remove users, manage donation types (add, rename, remove), view and update donation records, delete donations, undo changes, refund payments, hand out food, manage events and modules, generate reports.
 
-Donation statuses: `AVAILABLE`, `CLAIMED`, `PICKED_UP`, `EXPIRED`.
+Donation statuses: `AVAILABLE`, `CLAIMED`, `PICKED_UP`, `DELIVERED`, `EXPIRED`.
 
 ## Notes
 
 - Database files (`*.db`) are local data and should not be committed to Git.
-- Never commit passwords or access keys.
+- Never commit passwords or access keys. The email password belongs in `mail.properties`, which Git ignores.
 - The payment provider classes are simulations; no real financial transactions take place.

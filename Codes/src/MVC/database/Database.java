@@ -112,6 +112,24 @@ public final class Database {
                             quantity       REAL NOT NULL CHECK (quantity > 0),
                             date           TEXT NOT NULL
                         )""");
+                // no foreign key: the payment history stays even if the donation is deleted
+                st.execute("""
+                        CREATE TABLE IF NOT EXISTS payments (
+                            id              INTEGER PRIMARY KEY,
+                            donation_id     INTEGER NOT NULL,
+                            donor_id        INTEGER NOT NULL,
+                            amount          REAL NOT NULL,
+                            method          TEXT NOT NULL,
+                            status          TEXT NOT NULL,
+                            transaction_ref TEXT,
+                            paid_at         TEXT NOT NULL
+                        )""");
+                // who claimed a donation (a volunteer or a beneficiary)
+                st.execute("""
+                        CREATE TABLE IF NOT EXISTS claims (
+                            donation_id INTEGER PRIMARY KEY REFERENCES donations(id) ON DELETE CASCADE,
+                            user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE
+                        )""");
                 // first run only: give the admin a few types to start with
                 try (ResultSet rs = st.executeQuery("SELECT COUNT(*) FROM donation_types")) {
                     if (rs.next() && rs.getInt(1) == 0) {
